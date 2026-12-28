@@ -1,0 +1,648 @@
+{
+  "module": "api/risk_simulator.py",
+  "version": "2.0 (Synced with Excel 52 records & all edge cases)",
+  "author": "Hồ Lê Quang Minh (MSSV: 050113250561)",
+  "updated_date": "2026-12-28",
+  "reference_date": "2026-12-26",
+  "source_excel": "Copy of khach_hang_BNPL_chuan.xlsx",
+  "exported_functions": [
+    "evaluate_risk_level(bnpl_list, monthly_income)",
+    "simulate_late_penalty(loan, max_periods=3, compound=True, fallback_fixed_fee=0.0)",
+    "simulate_portfolio_late_risk(bnpl_list, max_periods=3, compound=True, fallback_fixed_fee=0.0)"
+  ],
+  "ui_color_mapping": {
+    "An toàn": "green",
+    "Cảnh báo": "orange",
+    "Báo động đỏ": "red",
+    "Dữ liệu không hợp lệ": "gray"
+  },
+  "sync_notes": [
+    "Đồng bộ hồ sơ CN006 đúng theo Excel gốc: Thu nhập 19.000.000 VNĐ, Tổng trả 2.700.000 VNĐ, DTI 14,21%, nền tảng chính MoMo, số kỳ trễ 3 -> Báo động đỏ (phủ quyết quá hạn).",
+    "Khắc phục bẫy số thực IEEE 754 ở CN013 (5.4 / 18.0 = 0.30000000000000004) bằng decimal.Decimal -> phân loại chính xác 30,0% là 'An toàn'.",
+    "Chặn hoàn toàn lỗi nhãn Excel gốc ở CN051 (thu nhập âm -5tr) và CN052 (thu nhập 0, trả -1,5tr, trễ -1) -> trả 'Dữ liệu không hợp lệ' (gray).",
+    "Hỗ trợ lọc remaining_terms == 0 (không tính khoản đã tất toán) và tương thích cả key chính thức (id, late_fee_fixed) lẫn key dự phòng (loan_id, fixed_fee)."
+  ],
+  "dataset_52_summary": {
+    "total_records": 52,
+    "valid_records": 50,
+    "invalid_records": 2,
+    "invalid_ids": [
+      "CN051",
+      "CN052"
+    ],
+    "risk_distribution": {
+      "An toàn": 32,
+      "Cảnh báo": 8,
+      "Báo động đỏ": 10,
+      "Dữ liệu không hợp lệ": 2
+    },
+    "overdue_veto_ids": [
+      "CN006",
+      "CN016",
+      "CN021",
+      "CN023",
+      "CN033",
+      "CN040"
+    ],
+    "primary_platform_distribution": {
+      "Kredivo": 17,
+      "SPayLater": 14,
+      "MoMo": 13,
+      "Fundiin": 8
+    },
+    "valid_50_descriptive_stats": {
+      "monthly_income_vnd": {
+        "mean": 18940000.0,
+        "median": 18000000.0,
+        "std": 9078815.89,
+        "min": 4000000.0,
+        "max": 35000000.0
+      },
+      "monthly_payment_vnd": {
+        "mean": 4576000.0,
+        "median": 3650000.0,
+        "std": 3286494.32,
+        "min": 900000.0,
+        "max": 12900000.0
+      },
+      "dti_percent": {
+        "mean": 25.51,
+        "median": 20.45,
+        "std": 16.91,
+        "q1": 14.05,
+        "q3": 30.0,
+        "min": 6.92,
+        "max": 74.29
+      }
+    }
+  },
+  "sample_outputs": {
+    "01_evaluate_risk_CN001_safe": {
+      "is_valid": true,
+      "risk_level": "An toàn",
+      "color": "green",
+      "badge_color": "green",
+      "monthly_income": 13000000.0,
+      "total_monthly_payment": 900000.0,
+      "total_principal_amount": 2700000.0,
+      "total_loans": 1,
+      "active_loans": 1,
+      "paid_off_loans": 0,
+      "dti_ratio": 0.0692,
+      "dti_percent": 6.92,
+      "has_overdue": false,
+      "overdue_count": 0,
+      "overdue_loan_ids": [],
+      "reasons": [
+        "Tỷ lệ nợ/thu nhập ở mức 6.92% (<= 30%) và không có khoản vay quá hạn."
+      ],
+      "advice": "DUY TRÌ KỶ LUẬT TÀI CHÍNH: Tình hình trả nợ hiện tại nằm trong ngưỡng an toàn. Tiếp tục thanh toán đúng hạn, giữ tổng nghĩa vụ BNPL dưới 30% thu nhập và theo dõi ngày đến hạn định kỳ để tránh phát sinh phí phạt ngoài ý muốn.",
+      "errors": []
+    },
+    "02_evaluate_risk_CN013_exact_boundary_30pct": {
+      "is_valid": true,
+      "risk_level": "An toàn",
+      "color": "green",
+      "badge_color": "green",
+      "monthly_income": 18000000.0,
+      "total_monthly_payment": 5400000.0,
+      "total_principal_amount": 16200000.0,
+      "total_loans": 1,
+      "active_loans": 1,
+      "paid_off_loans": 0,
+      "dti_ratio": 0.3,
+      "dti_percent": 30.0,
+      "has_overdue": false,
+      "overdue_count": 0,
+      "overdue_loan_ids": [],
+      "reasons": [
+        "Tỷ lệ nợ/thu nhập ở mức 30.0% (<= 30%) và không có khoản vay quá hạn."
+      ],
+      "advice": "DUY TRÌ KỶ LUẬT TÀI CHÍNH: Tình hình trả nợ hiện tại nằm trong ngưỡng an toàn. Tiếp tục thanh toán đúng hạn, giữ tổng nghĩa vụ BNPL dưới 30% thu nhập và theo dõi ngày đến hạn định kỳ để tránh phát sinh phí phạt ngoài ý muốn.",
+      "errors": []
+    },
+    "03_evaluate_risk_CN002_warning": {
+      "is_valid": true,
+      "risk_level": "Cảnh báo",
+      "color": "orange",
+      "badge_color": "orange",
+      "monthly_income": 21000000.0,
+      "total_monthly_payment": 8000000.0,
+      "total_principal_amount": 24000000.0,
+      "total_loans": 1,
+      "active_loans": 1,
+      "paid_off_loans": 0,
+      "dti_ratio": 0.381,
+      "dti_percent": 38.1,
+      "has_overdue": false,
+      "overdue_count": 0,
+      "overdue_loan_ids": [],
+      "reasons": [
+        "Tỷ lệ nợ/thu nhập đạt 38.1% (nằm trong vùng cảnh báo > 30% đến 50%)."
+      ],
+      "advice": "CẢNH BÁO BẪY TIÊU DÙNG: Nghĩa vụ trả nợ BNPL đang chiếm tỷ trọng khá cao so với thu nhập. Hãy tạm dừng các giao dịch trả góp không cần thiết, thiết lập nhắc lịch thanh toán trước hạn và duy trì quỹ dự phòng tối thiểu 1-2 kỳ trả.",
+      "errors": []
+    },
+    "04_evaluate_risk_CN011_red_dti_over_50": {
+      "is_valid": true,
+      "risk_level": "Báo động đỏ",
+      "color": "red",
+      "badge_color": "red",
+      "monthly_income": 14000000.0,
+      "total_monthly_payment": 10400000.0,
+      "total_principal_amount": 31200000.0,
+      "total_loans": 1,
+      "active_loans": 1,
+      "paid_off_loans": 0,
+      "dti_ratio": 0.7429,
+      "dti_percent": 74.29,
+      "has_overdue": false,
+      "overdue_count": 0,
+      "overdue_loan_ids": [],
+      "reasons": [
+        "Tỷ lệ nợ/thu nhập đạt 74.29% (vượt ngưỡng nguy hiểm 50%)."
+      ],
+      "advice": "HÀNH ĐỘNG KHẨN CẤP: Ngừng ngay việc mở thêm khoản Mua trước trả sau mới. Ưu tiên thanh toán dứt điểm các khoản đã quá hạn để chặn phí phạt lũy kế và bảo vệ điểm tín dụng; đồng thời rà soát cắt giảm chi tiêu không thiết yếu hoặc liên hệ nền tảng để cơ cấu lại lịch trả nợ.",
+      "errors": []
+    },
+    "05_evaluate_risk_CN006_red_overdue_veto_synced": {
+      "is_valid": true,
+      "risk_level": "Báo động đỏ",
+      "color": "red",
+      "badge_color": "red",
+      "monthly_income": 19000000.0,
+      "total_monthly_payment": 2700000.0,
+      "total_principal_amount": 16200000.0,
+      "total_loans": 1,
+      "active_loans": 1,
+      "paid_off_loans": 0,
+      "dti_ratio": 0.1421,
+      "dti_percent": 14.21,
+      "has_overdue": true,
+      "overdue_count": 1,
+      "overdue_loan_ids": [
+        "CN006"
+      ],
+      "reasons": [
+        "Có 1 khoản BNPL đang bị quá hạn (CN006)."
+      ],
+      "advice": "HÀNH ĐỘNG KHẨN CẤP: Ngừng ngay việc mở thêm khoản Mua trước trả sau mới. Ưu tiên thanh toán dứt điểm các khoản đã quá hạn để chặn phí phạt lũy kế và bảo vệ điểm tín dụng; đồng thời rà soát cắt giảm chi tiêu không thiết yếu hoặc liên hệ nền tảng để cơ cấu lại lịch trả nợ.",
+      "errors": []
+    },
+    "06_evaluate_risk_CN051_invalid_negative_income": {
+      "is_valid": false,
+      "risk_level": "Dữ liệu không hợp lệ",
+      "color": "gray",
+      "badge_color": "gray",
+      "monthly_income": -5000000.0,
+      "total_monthly_payment": 2000000.0,
+      "total_principal_amount": 6000000.0,
+      "total_loans": 1,
+      "active_loans": 1,
+      "paid_off_loans": 0,
+      "dti_ratio": null,
+      "dti_percent": null,
+      "has_overdue": false,
+      "overdue_count": 0,
+      "overdue_loan_ids": [],
+      "reasons": [
+        "Dữ liệu đầu vào chứa giá trị không hợp lệ hoặc âm."
+      ],
+      "advice": "Vui lòng kiểm tra và cập nhật lại thu nhập hàng tháng (> 0) cũng như số tiền gốc/trả hàng tháng (>= 0), số kỳ còn lại (>= 0) và số kỳ quá hạn (>= 0) trước khi đánh giá rủi ro.",
+      "errors": [
+        "Thu nhập hàng tháng (-5000000.0) phải lớn hơn 0 để tính tỷ lệ nợ/thu nhập (DTI)."
+      ]
+    },
+    "07_evaluate_risk_CN052_invalid_zero_income_and_negatives": {
+      "is_valid": false,
+      "risk_level": "Dữ liệu không hợp lệ",
+      "color": "gray",
+      "badge_color": "gray",
+      "monthly_income": 0.0,
+      "total_monthly_payment": 0.0,
+      "total_principal_amount": 0.0,
+      "total_loans": 1,
+      "active_loans": 0,
+      "paid_off_loans": 0,
+      "dti_ratio": null,
+      "dti_percent": null,
+      "has_overdue": false,
+      "overdue_count": 0,
+      "overdue_loan_ids": [],
+      "reasons": [
+        "Dữ liệu đầu vào chứa giá trị không hợp lệ hoặc âm."
+      ],
+      "advice": "Vui lòng kiểm tra và cập nhật lại thu nhập hàng tháng (> 0) cũng như số tiền gốc/trả hàng tháng (>= 0), số kỳ còn lại (>= 0) và số kỳ quá hạn (>= 0) trước khi đánh giá rủi ro.",
+      "errors": [
+        "Thu nhập hàng tháng (0.0) phải lớn hơn 0 để tính tỷ lệ nợ/thu nhập (DTI).",
+        "Khoản 'CN052': 'monthly_payment' (-1500000.0) không được âm.",
+        "Khoản 'CN052': 'principal_amount' (-4500000.0) không được âm.",
+        "Khoản 'CN052': 'overdue_periods' (-1) không được âm."
+      ]
+    },
+    "08_evaluate_risk_empty_portfolio": {
+      "is_valid": true,
+      "risk_level": "An toàn",
+      "color": "green",
+      "badge_color": "green",
+      "monthly_income": 15000000.0,
+      "total_monthly_payment": 0.0,
+      "total_principal_amount": 0.0,
+      "total_loans": 0,
+      "active_loans": 0,
+      "paid_off_loans": 0,
+      "dti_ratio": 0.0,
+      "dti_percent": 0.0,
+      "has_overdue": false,
+      "overdue_count": 0,
+      "overdue_loan_ids": [],
+      "reasons": [
+        "Không có khoản BNPL nào đang hoạt động (DTI = 0.0%)."
+      ],
+      "advice": "DUY TRÌ KỶ LUẬT TÀI CHÍNH: Tình hình trả nợ hiện tại nằm trong ngưỡng an toàn. Tiếp tục thanh toán đúng hạn, giữ tổng nghĩa vụ BNPL dưới 30% thu nhập và theo dõi ngày đến hạn định kỳ để tránh phát sinh phí phạt ngoài ý muốn.",
+      "errors": []
+    },
+    "09_evaluate_risk_filter_paid_off_remaining_terms_0": {
+      "is_valid": true,
+      "risk_level": "An toàn",
+      "color": "green",
+      "badge_color": "green",
+      "monthly_income": 10000000.0,
+      "total_monthly_payment": 1000000.0,
+      "total_principal_amount": 3000000.0,
+      "total_loans": 2,
+      "active_loans": 1,
+      "paid_off_loans": 1,
+      "dti_ratio": 0.1,
+      "dti_percent": 10.0,
+      "has_overdue": false,
+      "overdue_count": 0,
+      "overdue_loan_ids": [],
+      "reasons": [
+        "Tỷ lệ nợ/thu nhập ở mức 10.0% (<= 30%) và không có khoản vay quá hạn."
+      ],
+      "advice": "DUY TRÌ KỶ LUẬT TÀI CHÍNH: Tình hình trả nợ hiện tại nằm trong ngưỡng an toàn. Tiếp tục thanh toán đúng hạn, giữ tổng nghĩa vụ BNPL dưới 30% thu nhập và theo dõi ngày đến hạn định kỳ để tránh phát sinh phí phạt ngoài ý muốn.",
+      "errors": []
+    },
+    "10_simulate_late_penalty_ch2_1M_compound": {
+      "is_valid": true,
+      "status": "Thành công",
+      "loan_id": "DEMO_CH2",
+      "item_name": "Khoản trả góp minh họa Chương 2",
+      "platform": "SPayLater",
+      "monthly_payment": 1000000.0,
+      "applied_fixed_fee": 30000.0,
+      "late_fee_rate": 0.05,
+      "compound": true,
+      "max_periods": 3,
+      "total_penalty_after_max_periods": 404700.0,
+      "total_due_after_max_periods": 3404700.0,
+      "schedule": [
+        {
+          "period": 1,
+          "label": "Trễ 1 kỳ",
+          "penalty_base": 1000000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 50000.0,
+          "period_penalty": 80000.0,
+          "cumulative_penalty": 80000.0,
+          "cumulative_principal": 1000000.0,
+          "total_due": 1080000.0,
+          "penalty_to_principal_percent": 8.0
+        },
+        {
+          "period": 2,
+          "label": "Trễ 2 kỳ",
+          "penalty_base": 2080000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 104000.0,
+          "period_penalty": 134000.0,
+          "cumulative_penalty": 214000.0,
+          "cumulative_principal": 2000000.0,
+          "total_due": 2214000.0,
+          "penalty_to_principal_percent": 10.7
+        },
+        {
+          "period": 3,
+          "label": "Trễ 3 kỳ",
+          "penalty_base": 3214000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 160700.0,
+          "period_penalty": 190700.0,
+          "cumulative_penalty": 404700.0,
+          "cumulative_principal": 3000000.0,
+          "total_due": 3404700.0,
+          "penalty_to_principal_percent": 13.49
+        }
+      ],
+      "errors": []
+    },
+    "11_simulate_late_penalty_ch2_1M_simple": {
+      "is_valid": true,
+      "status": "Thành công",
+      "loan_id": "DEMO_CH2",
+      "item_name": "Khoản trả góp minh họa Chương 2",
+      "platform": "SPayLater",
+      "monthly_payment": 1000000.0,
+      "applied_fixed_fee": 30000.0,
+      "late_fee_rate": 0.05,
+      "compound": false,
+      "max_periods": 3,
+      "total_penalty_after_max_periods": 390000.0,
+      "total_due_after_max_periods": 3390000.0,
+      "schedule": [
+        {
+          "period": 1,
+          "label": "Trễ 1 kỳ",
+          "penalty_base": 1000000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 50000.0,
+          "period_penalty": 80000.0,
+          "cumulative_penalty": 80000.0,
+          "cumulative_principal": 1000000.0,
+          "total_due": 1080000.0,
+          "penalty_to_principal_percent": 8.0
+        },
+        {
+          "period": 2,
+          "label": "Trễ 2 kỳ",
+          "penalty_base": 2000000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 100000.0,
+          "period_penalty": 130000.0,
+          "cumulative_penalty": 210000.0,
+          "cumulative_principal": 2000000.0,
+          "total_due": 2210000.0,
+          "penalty_to_principal_percent": 10.5
+        },
+        {
+          "period": 3,
+          "label": "Trễ 3 kỳ",
+          "penalty_base": 3000000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 150000.0,
+          "period_penalty": 180000.0,
+          "cumulative_penalty": 390000.0,
+          "cumulative_principal": 3000000.0,
+          "total_due": 3390000.0,
+          "penalty_to_principal_percent": 13.0
+        }
+      ],
+      "errors": []
+    },
+    "12_simulate_late_penalty_proposal_500k_compound": {
+      "is_valid": true,
+      "status": "Thành công",
+      "loan_id": "DEMO_DC",
+      "item_name": "Khoản trả góp đề cương (3tr / 6 kỳ)",
+      "platform": "SPayLater",
+      "monthly_payment": 500000.0,
+      "applied_fixed_fee": 30000.0,
+      "late_fee_rate": 0.05,
+      "compound": true,
+      "max_periods": 3,
+      "total_penalty_after_max_periods": 249637.5,
+      "total_due_after_max_periods": 1749637.5,
+      "schedule": [
+        {
+          "period": 1,
+          "label": "Trễ 1 kỳ",
+          "penalty_base": 500000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 25000.0,
+          "period_penalty": 55000.0,
+          "cumulative_penalty": 55000.0,
+          "cumulative_principal": 500000.0,
+          "total_due": 555000.0,
+          "penalty_to_principal_percent": 11.0
+        },
+        {
+          "period": 2,
+          "label": "Trễ 2 kỳ",
+          "penalty_base": 1055000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 52750.0,
+          "period_penalty": 82750.0,
+          "cumulative_penalty": 137750.0,
+          "cumulative_principal": 1000000.0,
+          "total_due": 1137750.0,
+          "penalty_to_principal_percent": 13.78
+        },
+        {
+          "period": 3,
+          "label": "Trễ 3 kỳ",
+          "penalty_base": 1637750.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 81887.5,
+          "period_penalty": 111887.5,
+          "cumulative_penalty": 249637.5,
+          "cumulative_principal": 1500000.0,
+          "total_due": 1749637.5,
+          "penalty_to_principal_percent": 16.64
+        }
+      ],
+      "errors": []
+    },
+    "13_simulate_late_penalty_proposal_500k_simple": {
+      "is_valid": true,
+      "status": "Thành công",
+      "loan_id": "DEMO_DC",
+      "item_name": "Khoản trả góp đề cương (3tr / 6 kỳ)",
+      "platform": "SPayLater",
+      "monthly_payment": 500000.0,
+      "applied_fixed_fee": 30000.0,
+      "late_fee_rate": 0.05,
+      "compound": false,
+      "max_periods": 3,
+      "total_penalty_after_max_periods": 240000.0,
+      "total_due_after_max_periods": 1740000.0,
+      "schedule": [
+        {
+          "period": 1,
+          "label": "Trễ 1 kỳ",
+          "penalty_base": 500000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 25000.0,
+          "period_penalty": 55000.0,
+          "cumulative_penalty": 55000.0,
+          "cumulative_principal": 500000.0,
+          "total_due": 555000.0,
+          "penalty_to_principal_percent": 11.0
+        },
+        {
+          "period": 2,
+          "label": "Trễ 2 kỳ",
+          "penalty_base": 1000000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 50000.0,
+          "period_penalty": 80000.0,
+          "cumulative_penalty": 135000.0,
+          "cumulative_principal": 1000000.0,
+          "total_due": 1135000.0,
+          "penalty_to_principal_percent": 13.5
+        },
+        {
+          "period": 3,
+          "label": "Trễ 3 kỳ",
+          "penalty_base": 1500000.0,
+          "fixed_penalty": 30000.0,
+          "variable_penalty": 75000.0,
+          "period_penalty": 105000.0,
+          "cumulative_penalty": 240000.0,
+          "cumulative_principal": 1500000.0,
+          "total_due": 1740000.0,
+          "penalty_to_principal_percent": 16.0
+        }
+      ],
+      "errors": []
+    },
+    "14_simulate_portfolio_CN002_multi_platform_compound": {
+      "is_valid": true,
+      "status": "Thành công",
+      "max_periods": 3,
+      "compound": true,
+      "total_loans": 2,
+      "valid_loans_count": 2,
+      "invalid_loans_count": 0,
+      "portfolio_summary": [
+        {
+          "period": 1,
+          "label": "Trễ 1 kỳ",
+          "total_period_penalty": 400000.0,
+          "total_cumulative_penalty": 400000.0,
+          "total_cumulative_principal": 8000000.0,
+          "total_due": 8400000.0,
+          "penalty_to_principal_percent": 5.0
+        },
+        {
+          "period": 2,
+          "label": "Trễ 2 kỳ",
+          "total_period_penalty": 820000.0,
+          "total_cumulative_penalty": 1220000.0,
+          "total_cumulative_principal": 16000000.0,
+          "total_due": 17220000.0,
+          "penalty_to_principal_percent": 7.63
+        },
+        {
+          "period": 3,
+          "label": "Trễ 3 kỳ",
+          "total_period_penalty": 1261000.0,
+          "total_cumulative_penalty": 2481000.0,
+          "total_cumulative_principal": 24000000.0,
+          "total_due": 26481000.0,
+          "penalty_to_principal_percent": 10.34
+        }
+      ],
+      "loan_simulations": [
+        {
+          "is_valid": true,
+          "status": "Thành công",
+          "loan_id": "CN002_SPAY",
+          "item_name": "Bùi Đức Vy - SPayLater",
+          "platform": "SPayLater",
+          "monthly_payment": 3400000.0,
+          "applied_fixed_fee": 0.0,
+          "late_fee_rate": 0.05,
+          "compound": true,
+          "max_periods": 3,
+          "total_penalty_after_max_periods": 1054425.0,
+          "total_due_after_max_periods": 11254425.0,
+          "schedule": [
+            {
+              "period": 1,
+              "label": "Trễ 1 kỳ",
+              "penalty_base": 3400000.0,
+              "fixed_penalty": 0.0,
+              "variable_penalty": 170000.0,
+              "period_penalty": 170000.0,
+              "cumulative_penalty": 170000.0,
+              "cumulative_principal": 3400000.0,
+              "total_due": 3570000.0,
+              "penalty_to_principal_percent": 5.0
+            },
+            {
+              "period": 2,
+              "label": "Trễ 2 kỳ",
+              "penalty_base": 6970000.0,
+              "fixed_penalty": 0.0,
+              "variable_penalty": 348500.0,
+              "period_penalty": 348500.0,
+              "cumulative_penalty": 518500.0,
+              "cumulative_principal": 6800000.0,
+              "total_due": 7318500.0,
+              "penalty_to_principal_percent": 7.63
+            },
+            {
+              "period": 3,
+              "label": "Trễ 3 kỳ",
+              "penalty_base": 10718500.0,
+              "fixed_penalty": 0.0,
+              "variable_penalty": 535925.0,
+              "period_penalty": 535925.0,
+              "cumulative_penalty": 1054425.0,
+              "cumulative_principal": 10200000.0,
+              "total_due": 11254425.0,
+              "penalty_to_principal_percent": 10.34
+            }
+          ],
+          "errors": []
+        },
+        {
+          "is_valid": true,
+          "status": "Thành công",
+          "loan_id": "CN002_MOMO",
+          "item_name": "Bùi Đức Vy - MoMo",
+          "platform": "MoMo",
+          "monthly_payment": 4600000.0,
+          "applied_fixed_fee": 0.0,
+          "late_fee_rate": 0.05,
+          "compound": true,
+          "max_periods": 3,
+          "total_penalty_after_max_periods": 1426575.0,
+          "total_due_after_max_periods": 15226575.0,
+          "schedule": [
+            {
+              "period": 1,
+              "label": "Trễ 1 kỳ",
+              "penalty_base": 4600000.0,
+              "fixed_penalty": 0.0,
+              "variable_penalty": 230000.0,
+              "period_penalty": 230000.0,
+              "cumulative_penalty": 230000.0,
+              "cumulative_principal": 4600000.0,
+              "total_due": 4830000.0,
+              "penalty_to_principal_percent": 5.0
+            },
+            {
+              "period": 2,
+              "label": "Trễ 2 kỳ",
+              "penalty_base": 9430000.0,
+              "fixed_penalty": 0.0,
+              "variable_penalty": 471500.0,
+              "period_penalty": 471500.0,
+              "cumulative_penalty": 701500.0,
+              "cumulative_principal": 9200000.0,
+              "total_due": 9901500.0,
+              "penalty_to_principal_percent": 7.63
+            },
+            {
+              "period": 3,
+              "label": "Trễ 3 kỳ",
+              "penalty_base": 14501500.0,
+              "fixed_penalty": 0.0,
+              "variable_penalty": 725075.0,
+              "period_penalty": 725075.0,
+              "cumulative_penalty": 1426575.0,
+              "cumulative_principal": 13800000.0,
+              "total_due": 15226575.0,
+              "penalty_to_principal_percent": 10.34
+            }
+          ],
+          "errors": []
+        }
+      ],
+      "invalid_loans": [],
+      "errors": []
+    }
+  }
+}
