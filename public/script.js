@@ -161,6 +161,8 @@
     const meta = classifyLoan(item);
     return {
       ...item,
+      // Bỏ tiền tố lặp lại "Khoản BNPL - " khỏi tên hiển thị
+      item_name: String(item.item_name || '').replace(/^\s*Khoản BNPL\s*[-–:]\s*/i, ''),
       category: item.category || 'Khác',
       platform: item.platform || 'Khác',
       _isValid: meta.isValid,
@@ -711,6 +713,23 @@
     };
 
     return mergeSort(list, comparators[sortBy] || comparators.principal_desc);
+  }
+
+  function setPageSize(value, save = true) {
+    const v = ['auto', '10', '20', '50', 'all'].includes(value) ? value : '10';
+    if (v === 'all') state.pageSize = Number.MAX_SAFE_INTEGER;
+    else if (v === 'auto') state.pageSize = Math.max(5, Math.floor((window.innerHeight - 380) / 66));
+    else state.pageSize = Number(v);
+    $('tablePageSize').value = v;
+    $('settingPageSize').value = v;
+    if (save) {
+      try { localStorage.setItem('bnpl_page_size', v); } catch { /* bỏ qua */ }
+    }
+    state.page = 1;
+    if (state.activeView === 'loans') {
+      renderLoansTable();
+      refreshIcons();
+    }
   }
 
   function renderLoansTable() {
@@ -1509,9 +1528,24 @@
       document.body.classList.toggle('compact-table', state.compactMode);
     });
     $('settingPageSize').addEventListener('change', (e) => {
-      state.pageSize = Number(e.target.value || 10);
-      state.page = 1;
-      if (state.activeView === 'loans') renderLoansTable();
+      setPageSize(e.target.value);
+    });
+    $('tablePageSize').addEventListener('change', (e) => setPageSize(e.target.value));
+    let saved = null;
+    try { saved = localStorage.getItem('bnpl_page_size'); } catch { /* bỏ qua */ }
+    setPageSize(saved || '10', false);
+    window.addEventListener('resize', () => {
+      if ($('tablePageSize').value === 'auto') setPageSize('auto', false);
+    });
+    // Phím ← → để lật trang khi đang ở bảng khoản nợ
+    document.addEventListener('keydown', (e) => {
+      if (state.activeView !== 'loans' || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target.closest('input, select, textarea') || document.querySelector('.modal-overlay:not([hidden])')) return;
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!step) return;
+      state.page = Math.max(1, state.page + step);
+      renderLoansTable();
+      refreshIcons();
     });
     $('checkApiBtn').addEventListener('click', async () => {
       const box = $('apiCheckResult');

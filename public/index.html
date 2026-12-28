@@ -434,6 +434,7 @@
 
             <div class="table-footer">
               <span id="tableCountInfo">Hiển thị 0 khoản nợ</span>
+              <label class="page-size">Số dòng <select id="tablePageSize"><option value="auto">Tự động theo màn hình</option><option value="10" selected>10 dòng</option><option value="20">20 dòng</option><option value="50">50 dòng</option><option value="all">Tất cả</option></select></label>
               <div class="pagination" id="paginationControls"></div>
             </div>
           </div>
@@ -719,12 +720,7 @@
                   <strong>Số dòng mỗi trang</strong>
                   <p>Áp dụng cho bảng Quản lý khoản nợ</p>
                 </div>
-                <select id="settingPageSize" class="setting-select">
-                  <option value="8">8 dòng</option>
-                  <option value="10" selected>10 dòng</option>
-                  <option value="15">15 dòng</option>
-                  <option value="25">25 dòng</option>
-                </select>
+                <select id="settingPageSize" class="setting-select"><option value="auto">Tự động theo màn hình</option><option value="10" selected>10 dòng</option><option value="20">20 dòng</option><option value="50">50 dòng</option><option value="all">Tất cả</option></select>
               </div>
             </article>
 
