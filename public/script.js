@@ -467,22 +467,14 @@
     dots.className = 'status-dot';
     sideDot.className = 'status-dot';
 
-    if (state.dataSource === 'api') {
+    if (state.dataSource === 'json') {
       dots.classList.add('api');
       sideDot.classList.add('api');
-      txt.textContent = 'Flask API Live';
-      sideTitle.textContent = 'Backend Online';
-      sideSub.textContent = '/api/dashboard đã đồng bộ';
-      fallbackBanner.hidden = true;
-      reportSrc.textContent = 'Nguồn dữ liệu: Flask API (/api/dashboard)';
-    } else if (state.dataSource === 'fallback') {
-      dots.classList.add('fallback');
-      sideDot.classList.add('fallback');
-      txt.textContent = 'Dự phòng JSON';
-      sideTitle.textContent = 'Chế độ dự phòng';
+      txt.textContent = 'Dữ liệu JSON';
+      sideTitle.textContent = 'Đã tải dữ liệu';
       sideSub.textContent = 'sample_data.json';
-      if (localStorage.getItem('bnpl_hide_fallback_banner') !== '1') fallbackBanner.hidden = false;
-      reportSrc.textContent = 'Nguồn dữ liệu: Dự phòng cục bộ (sample_data.json)';
+      fallbackBanner.hidden = true;
+      reportSrc.textContent = 'Nguồn dữ liệu: sample_data.json';
     } else {
       dots.classList.add('error');
       sideDot.classList.add('error');
@@ -1219,31 +1211,23 @@
     document.querySelectorAll('.view-section').forEach((s) => (s.hidden = true));
 
     try {
-      const apiRes = await fetch('/api/dashboard?include_invalid=true&sort_by=principal_amount');
-      if (!apiRes.ok) throw new Error(`HTTP ${apiRes.status}`);
-      const data = await apiRes.json();
-      if (!Array.isArray(data.loans)) throw new Error('Invalid API payload');
-      state.rawLoans = data.loans;
-      state.dataSource = 'api';
-    } catch {
-      try {
-        const fbRes = await fetch('./sample_data.json');
-        if (!fbRes.ok) throw new Error(`HTTP ${fbRes.status}`);
-        const json = await fbRes.json();
-        if (!Array.isArray(json)) throw new Error('Invalid JSON');
-        state.rawLoans = json;
-        state.dataSource = 'fallback';
-      } catch (err) {
-        state.dataSource = 'error';
-        state.rawLoans = [];
-        state.loans = [];
-        $('loadingSkeleton').hidden = true;
-        $('errorBanner').hidden = false;
-        $('errorMessage').textContent = `Không thể kết nối Flask API lẫn ./sample_data.json (${err.message}).`;
-        setStatusUI();
-        refreshIcons();
-        return;
-      }
+      // sample_data.json là nguồn dữ liệu duy nhất; no-store để luôn lấy bản mới nhất
+      const res = await fetch('./sample_data.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (!Array.isArray(json)) throw new Error('Invalid JSON');
+      state.rawLoans = json;
+      state.dataSource = 'json';
+    } catch (err) {
+      state.dataSource = 'error';
+      state.rawLoans = [];
+      state.loans = [];
+      $('loadingSkeleton').hidden = true;
+      $('errorBanner').hidden = false;
+      $('errorMessage').textContent = `Không đọc được sample_data.json (${err.message}).`;
+      setStatusUI();
+      refreshIcons();
+      return;
     }
 
     state.hasSessionEdits = false;
@@ -1556,3 +1540,12 @@
     loadData(false);
   });
 })();
+
+// Hiệu ứng: đốm sáng đi theo chuột trên thẻ, thẻ sáng theo vị trí con trỏ
+document.addEventListener('pointermove', (e) => {
+  const card = e.target.closest('.card, .kpi-card, .platform-card');
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty('--mx', `${e.clientX - r.left}px`);
+  card.style.setProperty('--my', `${e.clientY - r.top}px`);
+});
