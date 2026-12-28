@@ -1,0 +1,35 @@
+// Đối chiếu theo công thức Sheet 2_Bieu_Phi_4_Nen_Tang
+const PLATFORM_FEE_POLICIES = {
+  SPayLater: {
+    stdFixedFee: 30000,
+    stdRate: 0.05,
+    note: "Phí trả chậm cố định 30.000đ/kỳ",
+    calcActualFee: (principal, days) => (days > 0 ? 30000 : 0),
+  },
+  Kredivo: {
+    stdFixedFee: 0,
+    stdRate: 0.05,
+    note: "5,25%/tháng tính theo số ngày chậm",
+    calcActualFee: (principal, days) =>
+      days > 0 ? principal * 0.0525 * (days / 30) : 0,
+  },
+  MoMo: {
+    stdFixedFee: 0,
+    stdRate: 0.05,
+    note: "Bậc thang: 1–4 ngày 5,25% | 5–9 ngày 10,5% | 10–14 ngày 15,75% | >14 ngày 21%",
+    calcActualFee: (principal, days) => {
+      if (days <= 0) return 0;
+      if (days <= 4) return principal * 0.0525;
+      if (days <= 9) return principal * 0.105;
+      if (days <= 14) return principal * 0.1575;
+      return principal * 0.21;
+    },
+  },
+  Fundiin: {
+    stdFixedFee: 0,
+    stdRate: 0.05,
+    note: "5% gốc quá hạn + 0,08%/ngày chậm trả",
+    calcActualFee: (principal, days) =>
+      days > 0 ? principal * 0.05 + principal * 0.0008 * days : 0,
+  },
+};
