@@ -1,11 +1,128 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <title>BNPL Risk Manager</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BNPL Risk Manager</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 980px; margin: 28px auto; padding: 0 16px; color: #1f2937; }
+    .summary { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+    .card { border: 1px solid #d1d5db; border-radius: 8px; padding: 10px 14px; min-width: 140px; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    input, select { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 14px; }
+    th { background: #f8fafc; }
+    .warn { background: #fef9c3; }
+    .bad { background: #fee2e2; }
+  </style>
 </head>
-<body style="font-family: Arial, sans-serif; text-align: center; margin-top: 50px;">
-    <h1>🚀 Hệ thống Quản lý & Cảnh báo rủi ro BNPL</h1>
-    <p>Web đã deploy thành công lên Vercel!</p>
+<body>
+  <h1>🚀 Hệ thống Quản lý &amp; Cảnh báo rủi ro BNPL</h1>
+  <p id="status">Đang tải dữ liệu từ sample_data.json...</p>
+
+  <div class="summary">
+    <div class="card">Tổng khoản: <strong id="totalCount">0</strong></div>
+    <div class="card">Quá hạn: <strong id="overdueCount">0</strong></div>
+    <div class="card">Dữ liệu lỗi: <strong id="badCount">0</strong></div>
+  </div>
+
+  <div class="controls">
+    <input id="searchInput" type="text" placeholder="Tìm tên hoặc mã (VD: CN006)..." />
+    <select id="filterSelect">
+      <option value="all">Tất cả trạng thái</option>
+      <option value="normal">Bình thường</option>
+      <option value="overdue">Quá hạn</option>
+      <option value="bad">Dữ liệu lỗi</option>
+    </select>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Mã</th>
+        <th>Khoản BNPL</th>
+        <th>Nền tảng</th>
+        <th>Trả/tháng (VNĐ)</th>
+        <th>Trạng thái</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <script>
+    let allData = [];
+
+    function classify(item) {
+      const isBad =
+        Number(item.principal_amount) <= 0 ||
+        Number(item.monthly_payment) <= 0 ||
+        Number(item.monthly_income_vnd) <= 0 ||
+        Number(item.overdue_periods) < 0;
+      if (isBad) return { key: 'bad', label: 'Dữ liệu lỗi', cls: 'bad' };
+      if (item.is_overdue) return { key: 'overdue', label: 'Quá hạn', cls: 'warn' };
+      return { key: 'normal', label: 'Bình thường', cls: '' };
+    }
+
+    function render() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filter = document.getElementById('filterSelect').value;
+      const tbody = document.getElementById('rows');
+      tbody.innerHTML = '';
+
+      const filtered = allData.filter((item) => {
+        const st = classify(item);
+        const matchFilter = filter === 'all' || st.key === filter;
+        const matchText =
+          !q ||
+          String(item.id || '').toLowerCase().includes(q) ||
+          String(item.item_name || '').toLowerCase().includes(q) ||
+          String(item.platform || '').toLowerCase().includes(q);
+        return matchFilter && matchText;
+      });
+
+      for (const item of filtered) {
+        const st = classify(item);
+        const tr = document.createElement('tr');
+        if (st.cls) tr.className = st.cls;
+        tr.innerHTML = `
+          <td>${item.id}</td>
+          <td>${item.item_name}</td>
+          <td>${item.platform}</td>
+          <td>${Number(item.monthly_payment || 0).toLocaleString('vi-VN')}</td>
+          <td>${st.label}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    fetch('../sample_data.json')
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then((data) => {
+        allData = Array.isArray(data) ? data : [];
+        let overdue = 0;
+        let bad = 0;
+        for (const item of allData) {
+          const st = classify(item);
+          if (st.key === 'overdue') overdue++;
+          if (st.key === 'bad') bad++;
+        }
+        document.getElementById('totalCount').textContent = allData.length;
+        document.getElementById('overdueCount').textContent = overdue;
+        document.getElementById('badCount').textContent = bad;
+        document.getElementById('status').textContent = 'Đã tải xong dữ liệu mẫu.';
+        render();
+      })
+      .catch(() => {
+        document.getElementById('status').textContent =
+          'Chưa đọc được sample_data.json qua đường dẫn ../sample_data.json trên Vercel (nếu bảng trống, hãy copy sample_data.json vào thư mục public/).';
+      });
+
+    document.getElementById('searchInput').addEventListener('input', render);
+    document.getElementById('filterSelect').addEventListener('change', render);
+  </script>
 </body>
 </html>
