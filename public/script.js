@@ -369,18 +369,22 @@
       riskLabel = 'Cảnh báo (>30%)';
     }
 
-    let running = payment;
+    // Khớp công thức cộng dồn từng kỳ của risk_simulator.py
+    let cumulativePrincipal = 0;
     let totalPenalty = 0;
+    let runningBalance = 0;
     const breakdown = [];
     for (let p = 1; p <= periods; p++) {
-      const fee = fixedFee + (compound ? running : payment) * rate;
+      cumulativePrincipal += payment;
+      const base = compound ? runningBalance + payment : cumulativePrincipal;
+      const fee = base * rate + fixedFee;
       totalPenalty += fee;
-      if (compound) running += fee;
+      runningBalance = compound ? base + fee : cumulativePrincipal + totalPenalty;
       breakdown.push({
         period: p,
         fee: Math.round(fee),
         cumulativePenalty: Math.round(totalPenalty),
-        balanceAfter: Math.round(payment + totalPenalty),
+        balanceAfter: Math.round(runningBalance),
       });
     }
 
@@ -398,36 +402,38 @@
       periods,
       compound,
       totalPenalty: Math.round(totalPenalty),
-      totalPayable: Math.round(payment + totalPenalty),
+      totalPayable: Math.round(runningBalance),
       breakdown,
       advice,
     };
   }
 
   async function runSimulation(payload) {
+    const local = simulateLocal(payload);
     try {
       const res = await fetch('/api/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...payload,
-          late_fee_fixed: 30000,
-          late_fee_rate: 0.05,
-          compound: String(payload.compound) !== 'false',
+          late_fee_fixed: Number(payload.late_fee_fixed ?? 30000),
+          late_fee_rate: Number(payload.late_fee_rate ?? 0.05),
+          compound: local.compound,
         }),
       });
       if (!res.ok) throw new Error('API simulate failed');
       const data = await res.json();
-      const local = simulateLocal(payload);
+      const apiPenalty = data.simulation?.cumulative_penalty ?? data.simulation?.total_penalty;
+      const apiPayable = data.simulation?.total_payable;
       return {
         ...local,
         source: 'api',
         risk: data.risk || local.risk,
-        totalPenalty: Math.round(Number(data.simulation?.total_penalty ?? local.totalPenalty)),
-        totalPayable: Math.round(local.payment + Number(data.simulation?.total_penalty ?? local.totalPenalty)),
+        totalPenalty: apiPenalty !== undefined ? Math.round(Number(apiPenalty)) : local.totalPenalty,
+        totalPayable: apiPayable !== undefined ? Math.round(Number(apiPayable)) : local.totalPayable,
       };
     } catch {
-      return simulateLocal(payload);
+      return local;
     }
   }
 
