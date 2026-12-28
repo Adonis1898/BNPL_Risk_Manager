@@ -1,9 +1,14 @@
 (() => {
   'use strict';
 
+  // Màu chữ và đường lưới biểu đồ cho nền tối
+  window.addEventListener('DOMContentLoaded', () => {
+    if (window.Chart) { Chart.defaults.color = '#c3c7e0'; Chart.defaults.borderColor = '#282d4f'; }
+  });
+
   const PLATFORM_COLORS = {
     Kredivo: '#c06be4',
-    MoMo: '#0f172a',
+    MoMo: '#ec4899',
     SPayLater: '#f59e0b',
     Fundiin: '#10b981',
     Khác: '#6366f1',
@@ -525,7 +530,7 @@
           datasets: [{
             label: state.chartMetric === 'count' ? 'Số khoản' : 'Tổng dư nợ (VNĐ)',
             data: barValues,
-            backgroundColor: state.chartMetric === 'count' ? '#0f172a' : grad,
+            backgroundColor: state.chartMetric === 'count' ? '#ec4899' : grad,
             borderRadius: 10,
             borderSkipped: false,
             maxBarThickness: 56,
@@ -538,7 +543,7 @@
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: '#0f172a',
+              backgroundColor: '#ec4899',
               padding: 11,
               cornerRadius: 10,
               callbacks: {
@@ -547,12 +552,12 @@
             },
           },
           scales: {
-            x: { grid: { display: false }, ticks: { font: { family: 'Be Vietnam Pro', weight: '600' }, color: '#4b5563' } },
+            x: { grid: { display: false }, ticks: { font: { family: 'Be Vietnam Pro', weight: '600' }, color: '#c3c7e0' } },
             y: {
               beginAtZero: true,
-              grid: { color: '#f1f3f6' },
+              grid: { color: '#282d4f' },
               ticks: {
-                color: '#6b7280',
+                color: '#949abd',
                 font: { family: 'Be Vietnam Pro', size: 11 },
                 callback: (v) => (state.chartMetric === 'count' ? v : fmtShortVnd(v)),
               },
@@ -590,7 +595,7 @@
             data: entries.map(([, v]) => v.principal),
             backgroundColor: colors,
             borderWidth: 3,
-            borderColor: '#ffffff',
+            borderColor: '#14172b',
             hoverOffset: 6,
           }],
         },
@@ -602,7 +607,7 @@
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: '#0f172a',
+              backgroundColor: '#ec4899',
               padding: 10,
               cornerRadius: 10,
               callbacks: {
@@ -624,7 +629,7 @@
         <div class="prog-row">
           <div class="prog-meta">
             <span class="prog-name"><span class="prog-dot" style="background:${color}"></span>${escapeHtml(name)}</span>
-            <span class="prog-val">${fmtVnd(v.principal)} <span style="color:#6b7280;font-weight:500">(${pct.toFixed(1)}%)</span></span>
+            <span class="prog-val">${fmtVnd(v.principal)} <span style="color:#949abd;font-weight:500">(${pct.toFixed(1)}%)</span></span>
           </div>
           <div class="prog-track"><div class="prog-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
         </div>`;
@@ -784,11 +789,11 @@
             <span class="platform-card-icon" style="background:${color}">${escapeHtml(name[0])}</span>
             <span class="badge neutral no-dot">${share}% tỷ trọng</span>
           </div>
-          <div style="font-size:13px;font-weight:700;color:#4b5563;margin-bottom:4px">${escapeHtml(name)}</div>
+          <div style="font-size:13px;font-weight:700;color:#c3c7e0;margin-bottom:4px">${escapeHtml(name)}</div>
           <strong>${fmtVnd(v.principal)}</strong>
           <div class="platform-card-stats">
             <div>Số khoản<b>${v.count}</b></div>
-            <div>Quá hạn<b style="color:${v.overdue ? '#b91c1c' : '#047857'}">${v.overdue}</b></div>
+            <div>Quá hạn<b style="color:${v.overdue ? '#fda4af' : '#5eead4'}">${v.overdue}</b></div>
             <div>DTI TB<b>${avgDti}%</b></div>
             <div>Lọc bảng<b style="color:#5b4fc4">Mở →</b></div>
           </div>
@@ -812,7 +817,7 @@
             {
               label: 'Khoản quá hạn (×10 để dễ nhìn)',
               data: entries.map(([, v]) => v.overdue * 10),
-              backgroundColor: '#0f172a',
+              backgroundColor: '#ec4899',
               borderRadius: 8,
             },
           ],
@@ -822,7 +827,7 @@
           maintainAspectRatio: false,
           plugins: {
             tooltip: {
-              backgroundColor: '#0f172a',
+              backgroundColor: '#ec4899',
               callbacks: {
                 label: (c) => c.datasetIndex === 0 ? `${c.raw} triệu đ` : `${c.raw / 10} khoản quá hạn`,
               },
@@ -830,7 +835,7 @@
           },
           scales: {
             x: { grid: { display: false } },
-            y: { beginAtZero: true, grid: { color: '#f1f3f6' } },
+            y: { beginAtZero: true, grid: { color: '#282d4f' } },
           },
         },
       });
@@ -894,7 +899,7 @@
             data: [rc.green, rc.yellow, rc.redDti, rc.overdue, rc.invalid],
             backgroundColor: ['#10b981', '#f59e0b', '#5b4fc4', '#ef4444', '#7c3aed'],
             borderWidth: 3,
-            borderColor: '#fff',
+            borderColor: '#14172b',
           }],
         },
         options: {
@@ -917,7 +922,7 @@
           datasets: [{
             label: 'Tổng dư nợ (VNĐ)',
             data: cats.map(([, v]) => v.principal),
-            backgroundColor: '#0f172a',
+            backgroundColor: '#ec4899',
             borderRadius: 8,
             maxBarThickness: 40,
           }],
@@ -931,7 +936,7 @@
             tooltip: { callbacks: { label: (c) => fmtVnd(c.raw) } },
           },
           scales: {
-            x: { grid: { color: '#f1f3f6' }, ticks: { callback: (v) => fmtShortVnd(v) } },
+            x: { grid: { color: '#282d4f' }, ticks: { callback: (v) => fmtShortVnd(v) } },
             y: { grid: { display: false } },
           },
         },
