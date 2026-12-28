@@ -3,126 +3,88 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BNPL Risk Manager</title>
-  <style>
-    body { font-family: Arial, sans-serif; max-width: 980px; margin: 28px auto; padding: 0 16px; color: #1f2937; }
-    .summary { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
-    .card { border: 1px solid #d1d5db; border-radius: 8px; padding: 10px 14px; min-width: 140px; }
-    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-    input, select { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 14px; }
-    th { background: #f8fafc; }
-    .warn { background: #fef9c3; }
-    .bad { background: #fee2e2; }
-  </style>
+  <title>BNPL Risk Manager — Dashboard</title>
+  <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <h1>🚀 Hệ thống Quản lý &amp; Cảnh báo rủi ro BNPL</h1>
-  <p id="status">Đang tải dữ liệu từ sample_data.json...</p>
+  <p id="status">Đang đồng bộ dữ liệu...</p>
 
-  <div class="summary">
-    <div class="card">Tổng khoản: <strong id="totalCount">0</strong></div>
-    <div class="card">Quá hạn: <strong id="overdueCount">0</strong></div>
-    <div class="card">Dữ liệu lỗi: <strong id="badCount">0</strong></div>
+  <div class="grid-4">
+    <div class="card">Tổng khoản: <strong id="kTotal">0</strong></div>
+    <div class="card">Quá hạn: <strong id="kOverdue">0</strong></div>
+    <div class="card">Dữ liệu lỗi: <strong id="kInvalid">0</strong></div>
+    <div class="card">Tổng dư nợ hợp lệ: <strong id="kPrincipal">0 đ</strong></div>
   </div>
 
-  <div class="controls">
-    <input id="searchInput" type="text" placeholder="Tìm tên hoặc mã (VD: CN006)..." />
-    <select id="filterSelect">
-      <option value="all">Tất cả trạng thái</option>
-      <option value="normal">Bình thường</option>
-      <option value="overdue">Quá hạn</option>
-      <option value="bad">Dữ liệu lỗi</option>
+  <div class="grid-2">
+    <div class="card">
+      <h3>📊 Dư nợ theo nền tảng (Dictionary)</h3>
+      <div id="platformChart"></div>
+    </div>
+    <div class="card">
+      <h3>⏰ Hàng đợi nhắc nợ ưu tiên (Heapq)</h3>
+      <div id="reminderList"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 16px;">
+    <h3>➕ Thêm khoản BNPL &amp; Mô phỏng phạt trễ hạn (1–3 kỳ)</h3>
+    <form id="addForm" class="form-grid">
+      <input name="id" placeholder="Mã (VD: BNPL999)" required />
+      <input name="item_name" placeholder="Tên món đồ" required />
+      <select name="platform">
+        <option>SPayLater</option>
+        <option>Kredivo</option>
+        <option>MoMo</option>
+        <option>Fundiin</option>
+      </select>
+      <input name="category" placeholder="Danh mục (VD: Điện tử)" value="Điện tử" />
+      <input name="principal_amount" type="number" placeholder="Dư nợ gốc (VNĐ)" required />
+      <input name="monthly_payment" type="number" placeholder="Trả/tháng (VNĐ)" required />
+      <input name="monthly_income_vnd" type="number" placeholder="Thu nhập/tháng (VNĐ)" required />
+      <input name="due_date" type="date" value="2027-01-15" required />
+      <select name="periods">
+        <option value="1">Mô phỏng trễ 1 kỳ</option>
+        <option value="2">Mô phỏng trễ 2 kỳ</option>
+        <option value="3" selected>Mô phỏng trễ 3 kỳ</option>
+      </select>
+      <button type="submit">Thêm &amp; Tính rủi ro</button>
+    </form>
+    <div id="simResult" style="margin-top: 10px; font-size: 13px;"></div>
+  </div>
+
+  <div class="toolbar">
+    <input id="searchInput" placeholder="Tìm mã, tên, nền tảng..." />
+    <select id="sortSelect">
+      <option value="principal_amount">Sắp xếp: Dư nợ giảm dần</option>
+      <option value="late_fee">Sắp xếp: Phí phạt ước tính giảm dần</option>
+      <option value="monthly_payment">Sắp xếp: Trả/tháng giảm dần</option>
     </select>
+    <select id="riskFilter">
+      <option value="all">Tất cả mức rủi ro</option>
+      <option value="green">An toàn</option>
+      <option value="yellow">Cảnh báo / Sắp hạn</option>
+      <option value="red">Quá hạn / Báo động đỏ</option>
+      <option value="invalid">Dữ liệu lỗi</option>
+    </select>
+    <label><input type="checkbox" id="toggleInvalid" checked /> Hiện CN051/CN052 (dữ liệu lỗi)</label>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th>Mã</th>
-        <th>Khoản BNPL</th>
-        <th>Nền tảng</th>
-        <th>Trả/tháng (VNĐ)</th>
-        <th>Trạng thái</th>
+        <th>Mã</th><th>Khoản BNPL</th><th>Nền tảng</th><th>Dư nợ</th><th>Trả/tháng</th><th>DTI</th><th>Phí phạt ước tính</th><th>Trạng thái</th><th>Lịch trả nợ</th>
       </tr>
     </thead>
-    <tbody id="rows"></tbody>
+    <tbody id="loanRows"></tbody>
   </table>
 
-  <script>
-    let allData = [];
+  <div class="card" id="scheduleBox" style="margin-top: 16px; display: none;">
+    <h3 id="scheduleTitle">Lịch trả nợ</h3>
+    <div id="scheduleBody"></div>
+  </div>
 
-    function classify(item) {
-      const isBad =
-        Number(item.principal_amount) <= 0 ||
-        Number(item.monthly_payment) <= 0 ||
-        Number(item.monthly_income_vnd) <= 0 ||
-        Number(item.overdue_periods) < 0;
-      if (isBad) return { key: 'bad', label: 'Dữ liệu lỗi', cls: 'bad' };
-      if (item.is_overdue) return { key: 'overdue', label: 'Quá hạn', cls: 'warn' };
-      return { key: 'normal', label: 'Bình thường', cls: '' };
-    }
-
-    function render() {
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      const filter = document.getElementById('filterSelect').value;
-      const tbody = document.getElementById('rows');
-      tbody.innerHTML = '';
-
-      const filtered = allData.filter((item) => {
-        const st = classify(item);
-        const matchFilter = filter === 'all' || st.key === filter;
-        const matchText =
-          !q ||
-          String(item.id || '').toLowerCase().includes(q) ||
-          String(item.item_name || '').toLowerCase().includes(q) ||
-          String(item.platform || '').toLowerCase().includes(q);
-        return matchFilter && matchText;
-      });
-
-      for (const item of filtered) {
-        const st = classify(item);
-        const tr = document.createElement('tr');
-        if (st.cls) tr.className = st.cls;
-        tr.innerHTML = `
-          <td>${item.id}</td>
-          <td>${item.item_name}</td>
-          <td>${item.platform}</td>
-          <td>${Number(item.monthly_payment || 0).toLocaleString('vi-VN')}</td>
-          <td>${st.label}</td>
-        `;
-        tbody.appendChild(tr);
-      }
-    }
-
-    fetch('../sample_data.json')
-      .then((res) => {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then((data) => {
-        allData = Array.isArray(data) ? data : [];
-        let overdue = 0;
-        let bad = 0;
-        for (const item of allData) {
-          const st = classify(item);
-          if (st.key === 'overdue') overdue++;
-          if (st.key === 'bad') bad++;
-        }
-        document.getElementById('totalCount').textContent = allData.length;
-        document.getElementById('overdueCount').textContent = overdue;
-        document.getElementById('badCount').textContent = bad;
-        document.getElementById('status').textContent = 'Đã tải xong dữ liệu mẫu.';
-        render();
-      })
-      .catch(() => {
-        document.getElementById('status').textContent =
-          'Chưa đọc được sample_data.json qua đường dẫn ../sample_data.json trên Vercel (nếu bảng trống, hãy copy sample_data.json vào thư mục public/).';
-      });
-
-    document.getElementById('searchInput').addEventListener('input', render);
-    document.getElementById('filterSelect').addEventListener('change', render);
-  </script>
+  <script src="./script.js" defer></script>
 </body>
 </html>
