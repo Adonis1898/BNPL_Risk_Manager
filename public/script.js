@@ -70,6 +70,13 @@
     return Number.isNaN(d.getTime()) ? null : d;
   }
 
+  function formatLocalDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   function refreshIcons() {
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       window.lucide.createIcons();
@@ -121,7 +128,12 @@
   }
 
   function estimateLateFee(item) {
-    if (Number.isFinite(Number(item.estimated_late_fee)) && item.estimated_late_fee !== undefined && item.estimated_late_fee !== null && !item._edited) {
+    if (
+      Number.isFinite(Number(item.estimated_late_fee)) &&
+      item.estimated_late_fee !== undefined &&
+      item.estimated_late_fee !== null &&
+      !item._edited
+    ) {
       return Number(item.estimated_late_fee);
     }
     if (!item.is_overdue) return 0;
@@ -689,10 +701,10 @@
     const risk = $('riskFilter').value;
     const sortBy = $('sortSelect').value;
 
-    let list = state.loans.filter((l) => {
+    const list = state.loans.filter((l) => {
       if (!state.showInvalid && !l._isValid) return false;
 
-      if (state.loanTab === 'overdue' && !l.is_overdue) return false;
+      if (state.loanTab === 'overdue' && (!l._isValid || !l.is_overdue)) return false;
       if (state.loanTab === 'warning' && (!l._isValid || (l._riskLevel !== 'yellow' && l._riskLevel !== 'red'))) return false;
       if (state.loanTab === 'safe' && l._riskLevel !== 'green') return false;
       if (state.loanTab === 'invalid' && l._isValid) return false;
@@ -840,6 +852,21 @@
           },
         },
       });
+    } else {
+      const maxVal = Math.max(1, ...entries.map(([, v]) => v.principal));
+      $('platformsCompareFallback').hidden = false;
+      $('platformsCompareFallback').innerHTML = entries.map(([name, v]) => {
+        const pct = ((v.principal / maxVal) * 100).toFixed(1);
+        const color = PLATFORM_COLORS[name] || '#ff5a36';
+        return `
+          <div class="prog-row">
+            <div class="prog-meta">
+              <span class="prog-name"><span class="prog-dot" style="background:${color}"></span>${escapeHtml(name)}</span>
+              <span class="prog-val">${fmtVnd(v.principal)} (${v.overdue} quá hạn)</span>
+            </div>
+            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${color}"></div></div>
+          </div>`;
+      }).join('');
     }
   }
 
@@ -890,6 +917,8 @@
         <div class="kpi-foot">Cộng dồn từ ${analytics.overdue.length} khoản quá hạn</div>
       </article>`;
 
+    const cats = Object.entries(analytics.byCategory).sort((a, b) => b[1].principal - a[1].principal);
+
     if (typeof Chart !== 'undefined') {
       renderChartDestroy('riskDist');
       state.charts.riskDist = new Chart($('riskDistributionChart').getContext('2d'), {
@@ -913,7 +942,6 @@
         },
       });
 
-      const cats = Object.entries(analytics.byCategory).sort((a, b) => b[1].principal - a[1].principal);
       $('categoryBarFallback').hidden = true;
       renderChartDestroy('catBar');
       state.charts.catBar = new Chart($('categoryBarChart').getContext('2d'), {
@@ -937,11 +965,25 @@
             tooltip: { callbacks: { label: (c) => fmtVnd(c.raw) } },
           },
           scales: {
-            x: { grid: { color: '#f1f3f6' }, ticks: { callback: (v) => fmtShortVnd(v) } },
+            x: { beginAtZero: true, grid: { color: '#f1f3f6' }, ticks: { callback: (v) => fmtShortVnd(v) } },
             y: { grid: { display: false } },
           },
         },
       });
+    } else {
+      const maxVal = Math.max(1, ...cats.map(([, v]) => v.principal));
+      $('categoryBarFallback').hidden = false;
+      $('categoryBarFallback').innerHTML = cats.map(([name, v]) => {
+        const pct = ((v.principal / maxVal) * 100).toFixed(1);
+        return `
+          <div class="prog-row">
+            <div class="prog-meta">
+              <span class="prog-name">${escapeHtml(name)}</span>
+              <span class="prog-val">${fmtVnd(v.principal)}</span>
+            </div>
+            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:#0f172a"></div></div>
+          </div>`;
+      }).join('');
     }
 
     const topDti = mergeSort(
@@ -967,7 +1009,7 @@
       <div class="meta-chip"><span>Tổng khoản ghi nhận</span><strong>${state.loans.length}</strong></div>
       <div class="meta-chip"><span>Khoản hợp lệ / Lỗi</span><strong>${analytics.valid.length} / ${analytics.invalid.length}</strong></div>
       <div class="meta-chip"><span>Tổng dư nợ hợp lệ</span><strong>${fmtVnd(analytics.totalPrincipal)}</strong></div>
-      <div class="meta-chip"><span>Tổng trả/tháng &amp; Phí phạt</span><strong>${fmtVnd(analytics.totalMonthly)}</strong></div>`;
+      <div class="meta-chip"><span>Tổng trả/tháng &amp; Phí phạt</span><strong>${fmtVnd(analytics.totalMonthly)} • ${fmtVnd(analytics.totalLateFee)}</strong></div>`;
 
     const platEntries = Object.entries(analytics.byPlatform).sort((a, b) => b[1].principal - a[1].principal);
     $('reportPlatformRows').innerHTML = platEntries.map(([name, v]) => `
@@ -1079,11 +1121,6 @@
       due_date: String(fd.get('due_date') || '2027-01-15'),
       periods: Number(fd.get('periods') || 3),
       compound: String(fd.get('compound') || 'true'),
-      remaining_terms: 3,
-      late_fee_fixed: 30000,
-      late_fee_rate: 0.05,
-      is_overdue: false,
-      overdue_periods: 0,
     };
   }
 
@@ -1141,7 +1178,7 @@
       rows += `
         <tr>
           <td class="code-cell">Kỳ ${i + 1}</td>
-          <td class="num">${d.toISOString().slice(0, 10)}</td>
+          <td class="num">${formatLocalDate(d)}</td>
           <td class="num">${fmtVnd(loan.monthly_payment)}</td>
           <td>${renderStatusBadge(i === 0 && loan.is_overdue ? 'red' : 'neutral', i === 0 && loan.is_overdue ? 'Đã quá hạn' : 'Dự kiến')}</td>
         </tr>`;
@@ -1176,7 +1213,15 @@
         toast(`Mã khoản ${payload.id} đã tồn tại.`, 'warning');
         return false;
       }
-      state.rawLoans.unshift({ ...payload, _edited: true });
+      state.rawLoans.unshift({
+        remaining_terms: 3,
+        late_fee_fixed: 30000,
+        late_fee_rate: 0.05,
+        is_overdue: false,
+        overdue_periods: 0,
+        ...payload,
+        _edited: true,
+      });
       toast(`Đã thêm khoản ${payload.id} (phiên hiện tại).`, 'success');
     }
     state.hasSessionEdits = true;
@@ -1197,7 +1242,7 @@
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `bnpl_risk_report_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `bnpl_risk_report_${formatLocalDate(new Date())}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
     toast('Đã tải xuống file CSV.', 'success');
@@ -1207,7 +1252,7 @@
     const blob = new Blob([JSON.stringify(state.rawLoans, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `bnpl_data_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `bnpl_data_${formatLocalDate(new Date())}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
     toast('Đã tải xuống file JSON.', 'success');
@@ -1274,7 +1319,10 @@
     $('globalSearch').addEventListener('input', (e) => {
       $('tableSearch').value = e.target.value;
       state.page = 1;
-      if (state.activeView === 'loans') renderLoansTable();
+      if (state.activeView === 'loans') {
+        renderLoansTable();
+        refreshIcons();
+      }
     });
     $('globalSearch').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && state.activeView !== 'loans') switchView('loans');
@@ -1319,6 +1367,7 @@
         btn.classList.add('active');
         state.chartMetric = btn.dataset.metric;
         renderOverview(computeAnalytics());
+        refreshIcons();
       });
     });
 
@@ -1528,7 +1577,10 @@
     $('settingPageSize').addEventListener('change', (e) => {
       state.pageSize = Number(e.target.value || 10);
       state.page = 1;
-      if (state.activeView === 'loans') renderLoansTable();
+      if (state.activeView === 'loans') {
+        renderLoansTable();
+        refreshIcons();
+      }
     });
     $('checkApiBtn').addEventListener('click', async () => {
       const box = $('apiCheckResult');
