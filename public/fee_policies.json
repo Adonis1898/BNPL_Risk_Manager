@@ -1,35 +1,46 @@
-// Đối chiếu theo công thức Sheet 2_Bieu_Phi_4_Nen_Tang
-const PLATFORM_FEE_POLICIES = {
-  SPayLater: {
-    stdFixedFee: 30000,
-    stdRate: 0.05,
-    note: "Phí trả chậm cố định 30.000đ/kỳ",
-    calcActualFee: (principal, days) => (days > 0 ? 30000 : 0),
-  },
-  Kredivo: {
-    stdFixedFee: 0,
-    stdRate: 0.05,
-    note: "5,25%/tháng tính theo số ngày chậm",
-    calcActualFee: (principal, days) =>
-      days > 0 ? principal * 0.0525 * (days / 30) : 0,
-  },
-  MoMo: {
-    stdFixedFee: 0,
-    stdRate: 0.05,
-    note: "Bậc thang: 1–4 ngày 5,25% | 5–9 ngày 10,5% | 10–14 ngày 15,75% | >14 ngày 21%",
-    calcActualFee: (principal, days) => {
-      if (days <= 0) return 0;
-      if (days <= 4) return principal * 0.0525;
-      if (days <= 9) return principal * 0.105;
-      if (days <= 14) return principal * 0.1575;
-      return principal * 0.21;
+{
+  "effective_note": "Quy đổi chuẩn hóa r = 5%/kỳ cho mô phỏng risk_simulator.py; kèm quy tắc thực tế để đối chiếu",
+  "platforms": {
+    "SPayLater": {
+      "std_fixed_fee": 30000,
+      "std_rate": 0.05,
+      "actual_type": "fixed",
+      "actual_fixed_fee": 30000,
+      "note": "Phí trả chậm cố định 30.000 VNĐ/kỳ, phát sinh 01 ngày sau hạn",
+      "source": "Shopee Help (89668, 106519) & ShopeePay (78399)"
     },
-  },
-  Fundiin: {
-    stdFixedFee: 0,
-    stdRate: 0.05,
-    note: "5% gốc quá hạn + 0,08%/ngày chậm trả",
-    calcActualFee: (principal, days) =>
-      days > 0 ? principal * 0.05 + principal * 0.0008 * days : 0,
-  },
-};
+    "Kredivo": {
+      "std_fixed_fee": 0,
+      "std_rate": 0.05,
+      "actual_type": "daily_prorated",
+      "monthly_late_rate": 0.0525,
+      "days_basis": 30,
+      "note": "Lãi suất thanh toán trễ 5,25%/tháng tính trên dư nợ gốc quá hạn theo số ngày chậm",
+      "source": "Kredivo Vietnam FAQs & TPBank–Kredivo PDF"
+    },
+    "MoMo": {
+      "std_fixed_fee": 0,
+      "std_rate": 0.05,
+      "actual_type": "tiered",
+      "tiers": [
+        { "max_days": 4, "rate": 0.0525 },
+        { "max_days": 9, "rate": 0.105 },
+        { "max_days": 14, "rate": 0.1575 },
+        { "max_days": null, "rate": 0.21 }
+      ],
+      "note": "Bậc thang theo ngày trễ: 1–4 ngày 5,25%; 5–9 ngày 10,5%; 10–14 ngày 15,75%; >14 ngày 21%",
+      "effective_from": "2026-04-01",
+      "source": "MoMo Biểu phí & Hỏi đáp Ví Trả Sau"
+    },
+    "Fundiin": {
+      "std_fixed_fee": 0,
+      "std_rate": 0.05,
+      "actual_type": "fixed_rate_plus_daily",
+      "one_time_rate": 0.05,
+      "daily_rate": 0.0008,
+      "note": "Phí phạt 5% × gốc quá hạn + lãi chậm 0,08%/ngày × gốc quá hạn × số ngày chậm",
+      "effective_from": "2025-01-01",
+      "source": "Fundiin Late Fee Policy & FAQ"
+    }
+  }
+}
