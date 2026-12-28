@@ -2,7 +2,7 @@
   'use strict';
 
   const PLATFORM_COLORS = {
-    Kredivo: '#ff5a36',
+    Kredivo: '#c06be4',
     MoMo: '#0f172a',
     SPayLater: '#f59e0b',
     Fundiin: '#10b981',
@@ -516,8 +516,8 @@
       renderChartDestroy('platformBar');
       const ctx = $('platformBarChart').getContext('2d');
       const grad = ctx.createLinearGradient(0, 0, 0, 260);
-      grad.addColorStop(0, '#ff5a36');
-      grad.addColorStop(1, '#ffa07a');
+      grad.addColorStop(0, '#5b4fc4');
+      grad.addColorStop(1, '#b98ae6');
       state.charts.platformBar = new Chart(ctx, {
         type: 'bar',
         data: {
@@ -570,10 +570,10 @@
         return `
           <div class="prog-row">
             <div class="prog-meta">
-              <span class="prog-name"><span class="prog-dot" style="background:${PLATFORM_COLORS[name] || '#ff5a36'}"></span>${escapeHtml(name)}</span>
+              <span class="prog-name"><span class="prog-dot" style="background:${PLATFORM_COLORS[name] || '#5b4fc4'}"></span>${escapeHtml(name)}</span>
               <span class="prog-val">${state.chartMetric === 'count' ? val + ' khoản' : fmtVnd(val)}</span>
             </div>
-            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${PLATFORM_COLORS[name] || '#ff5a36'}"></div></div>
+            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${PLATFORM_COLORS[name] || '#5b4fc4'}"></div></div>
           </div>`;
       }).join('');
     }
@@ -619,7 +619,7 @@
 
     $('platformProgressList').innerHTML = entries.map(([name, v]) => {
       const pct = analytics.totalPrincipal ? (v.principal / analytics.totalPrincipal) * 100 : 0;
-      const color = PLATFORM_COLORS[name] || '#ff5a36';
+      const color = PLATFORM_COLORS[name] || '#5b4fc4';
       return `
         <div class="prog-row">
           <div class="prog-meta">
@@ -777,7 +777,7 @@
     $('platformsGrid').innerHTML = entries.map(([name, v]) => {
       const share = analytics.totalPrincipal ? ((v.principal / analytics.totalPrincipal) * 100).toFixed(1) : '0.0';
       const avgDti = v.dtiCount ? (v.dtiSum / v.dtiCount).toFixed(1) : '0.0';
-      const color = PLATFORM_COLORS[name] || '#ff5a36';
+      const color = PLATFORM_COLORS[name] || '#5b4fc4';
       return `
         <button class="platform-card" type="button" data-filter-platform="${escapeHtml(name)}">
           <div class="platform-card-head">
@@ -790,7 +790,7 @@
             <div>Số khoản<b>${v.count}</b></div>
             <div>Quá hạn<b style="color:${v.overdue ? '#b91c1c' : '#047857'}">${v.overdue}</b></div>
             <div>DTI TB<b>${avgDti}%</b></div>
-            <div>Lọc bảng<b style="color:#ff5a36">Mở →</b></div>
+            <div>Lọc bảng<b style="color:#5b4fc4">Mở →</b></div>
           </div>
         </button>`;
     }).join('');
@@ -806,7 +806,7 @@
             {
               label: 'Tổng dư nợ (triệu VNĐ)',
               data: entries.map(([, v]) => Number((v.principal / 1_000_000).toFixed(2))),
-              backgroundColor: '#ff5a36',
+              backgroundColor: '#5b4fc4',
               borderRadius: 8,
             },
             {
@@ -892,7 +892,7 @@
           labels: ['An toàn (≤30%)', 'Cảnh báo (30–50%)', 'Báo động đỏ (>50%)', 'Quá hạn', 'Dữ liệu lỗi'],
           datasets: [{
             data: [rc.green, rc.yellow, rc.redDti, rc.overdue, rc.invalid],
-            backgroundColor: ['#10b981', '#f59e0b', '#ff5a36', '#ef4444', '#7c3aed'],
+            backgroundColor: ['#10b981', '#f59e0b', '#5b4fc4', '#ef4444', '#7c3aed'],
             borderWidth: 3,
             borderColor: '#fff',
           }],
