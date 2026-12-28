@@ -3,87 +3,893 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>XÂY DỰNG HỆ THỐNG QUẢN LÝ VÀ CẢNH BÁO RỦI RO "MUA TRƯỚC TRẢ SAU"</title>
+  <title>XÂY DỰNG HỆ THỐNG QUẢN LÝ VÀ CẢNH BÁO RỦI RO "MUA TRƯỚC TRẢ SAU" (BNPL)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
-  <h1>🚀 XÂY DỰNG HỆ THỐNG QUẢN LÝ VÀ CẢNH BÁO RỦI RO "MUA TRƯỚC TRẢ SAU"</h1>
-  <p id="status">Đang đồng bộ dữ liệu...</p>
+  <div class="app-shell" id="appShell">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
-  <div class="grid-4">
-    <div class="card">Tổng khoản: <strong id="kTotal">0</strong></div>
-    <div class="card">Quá hạn: <strong id="kOverdue">0</strong></div>
-    <div class="card">Dữ liệu lỗi: <strong id="kInvalid">0</strong></div>
-    <div class="card">Tổng dư nợ hợp lệ: <strong id="kPrincipal">0 đ</strong></div>
-  </div>
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <i data-lucide="shield-alert"></i>
+        </div>
+        <div class="brand-text">
+          <strong>BNPL Risk</strong>
+          <span>Quản lý &amp; Cảnh báo</span>
+        </div>
+        <button class="icon-btn collapse-btn" id="collapseSidebarBtn" title="Thu gọn / mở rộng sidebar" aria-label="Thu gọn sidebar">
+          <i data-lucide="panel-left-close"></i>
+        </button>
+      </div>
 
-  <div class="grid-2">
-    <div class="card">
-      <h3>📊 Dư nợ theo nền tảng (Dictionary)</h3>
-      <div id="platformChart"></div>
+      <button class="btn btn-coral sidebar-cta" id="openAddModalBtn" type="button">
+        <i data-lucide="plus"></i>
+        <span class="nav-label">Thêm khoản nợ</span>
+      </button>
+
+      <nav class="sidebar-nav">
+        <div class="nav-group-label">Phân tích chính</div>
+        <button class="nav-item active" data-view="overview" type="button" title="Tổng quan">
+          <i data-lucide="layout-dashboard"></i>
+          <span class="nav-label">Tổng quan</span>
+        </button>
+        <button class="nav-item" data-view="loans" type="button" title="Quản lý khoản nợ">
+          <i data-lucide="wallet-cards"></i>
+          <span class="nav-label">Quản lý khoản nợ</span>
+          <span class="nav-badge" id="navLoanCount">0</span>
+        </button>
+        <button class="nav-item" data-view="platforms" type="button" title="Nền tảng BNPL">
+          <i data-lucide="layers"></i>
+          <span class="nav-label">Nền tảng BNPL</span>
+        </button>
+        <button class="nav-item" data-view="alerts" type="button" title="Cảnh báo quá hạn">
+          <i data-lucide="bell-ring"></i>
+          <span class="nav-label">Cảnh báo quá hạn</span>
+          <span class="nav-badge danger" id="navAlertCount">0</span>
+        </button>
+
+        <div class="nav-group-label">Công cụ &amp; hệ thống</div>
+        <button class="nav-item" data-view="risk" type="button" title="Phân tích rủi ro">
+          <i data-lucide="activity"></i>
+          <span class="nav-label">Phân tích rủi ro</span>
+        </button>
+        <button class="nav-item" data-view="simulator" type="button" title="Mô phỏng phí phạt">
+          <i data-lucide="calculator"></i>
+          <span class="nav-label">Mô phỏng phí phạt</span>
+        </button>
+        <button class="nav-item" data-view="reports" type="button" title="Báo cáo thống kê">
+          <i data-lucide="file-bar-chart-2"></i>
+          <span class="nav-label">Báo cáo thống kê</span>
+        </button>
+        <button class="nav-item" data-view="settings" type="button" title="Cài đặt">
+          <i data-lucide="settings"></i>
+          <span class="nav-label">Cài đặt</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="mini-status-card" id="sidebarStatusCard">
+          <div class="status-dot" id="sidebarStatusDot"></div>
+          <div class="mini-status-text">
+            <strong id="sidebarStatusTitle">Đang kiểm tra...</strong>
+            <span id="sidebarStatusSub">Đồng bộ dữ liệu</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN AREA -->
+    <div class="main-area">
+      <!-- STICKY HEADER -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="Mở menu">
+            <i data-lucide="menu"></i>
+          </button>
+          <div class="topbar-title-wrap">
+            <div class="topbar-breadcrumb">BNPL Risk Manager</div>
+            <h1 class="topbar-title" id="pageTitle">Tổng quan tài chính</h1>
+          </div>
+        </div>
+
+        <div class="topbar-search">
+          <i data-lucide="search"></i>
+          <input id="globalSearch" type="search" placeholder="Tìm mã CN023, tên món đồ, nền tảng..." autocomplete="off" />
+        </div>
+
+        <div class="topbar-right">
+          <div class="status-pill" id="statusPill" title="Nguồn dữ liệu hiện tại">
+            <span class="status-dot"></span>
+            <span id="statusText">Đang tải...</span>
+          </div>
+
+          <div class="popover-anchor">
+            <button class="icon-btn" id="notifBtn" type="button" aria-label="Thông báo cảnh báo" title="Cảnh báo cần chú ý">
+              <i data-lucide="bell"></i>
+              <span class="notif-dot" id="notifBadge" hidden>0</span>
+            </button>
+            <div class="popover-panel" id="notifPopover" hidden>
+              <div class="popover-header">
+                <strong>Cảnh báo ưu tiên (Heapq)</strong>
+                <button class="text-link" id="notifViewAllBtn" type="button">Xem tất cả</button>
+              </div>
+              <div class="popover-body" id="notifList"></div>
+            </div>
+          </div>
+
+          <div class="popover-anchor">
+            <button class="avatar-btn" id="accountBtn" type="button" aria-label="Menu tài khoản">
+              <span class="avatar-circle">BM</span>
+              <i data-lucide="chevron-down" class="avatar-caret"></i>
+            </button>
+            <div class="popover-panel account-panel" id="accountMenu" hidden>
+              <div class="account-meta">
+                <strong>Nhóm BNPL Risk Manager</strong>
+                <span>Đồ án CTDL &amp; Giải thuật</span>
+              </div>
+              <button class="menu-item" id="menuRefreshBtn" type="button">
+                <i data-lucide="refresh-cw"></i> Làm mới dữ liệu
+              </button>
+              <button class="menu-item" id="menuSettingsBtn" type="button">
+                <i data-lucide="sliders-horizontal"></i> Cài đặt hiển thị
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- CONTENT -->
+      <main class="content-wrap">
+        <!-- Fallback mode notice -->
+        <div class="notice-banner" id="fallbackBanner" hidden>
+          <div class="notice-left">
+            <i data-lucide="info"></i>
+            <span>
+              <strong>Đang chạy chế độ dự phòng (sample_data.json):</strong>
+              Không kết nối được Flask API (<code>/api/dashboard</code>). Toàn bộ phân loại DTI, Merge Sort và Min-Heap đang chạy trực tiếp trên trình duyệt.
+            </span>
+          </div>
+          <button class="icon-btn notice-close" id="dismissFallbackBtn" type="button" aria-label="Đóng thông báo">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+
+        <!-- Error banner -->
+        <div class="error-banner" id="errorBanner" hidden>
+          <div class="error-icon"><i data-lucide="alert-triangle"></i></div>
+          <div>
+            <strong>Không tải được dữ liệu BNPL</strong>
+            <p id="errorMessage">Vui lòng kiểm tra kết nối hoặc file public/sample_data.json trên kho mã nguồn.</p>
+          </div>
+          <button class="btn btn-coral" id="retryLoadBtn" type="button">Thử lại</button>
+        </div>
+
+        <!-- Loading Skeleton -->
+        <section id="loadingSkeleton" class="skeleton-wrap" aria-label="Đang tải dữ liệu">
+          <div class="skeleton-hero skeleton"></div>
+          <div class="kpi-grid">
+            <div class="skeleton skeleton-card"></div>
+            <div class="skeleton skeleton-card"></div>
+            <div class="skeleton skeleton-card"></div>
+            <div class="skeleton skeleton-card"></div>
+          </div>
+          <div class="overview-charts-grid">
+            <div class="skeleton skeleton-panel"></div>
+            <div class="skeleton skeleton-panel"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 1: OVERVIEW -->
+        <section class="view-section active" id="view-overview" hidden>
+          <div class="hero-intro">
+            <div>
+              <p class="hero-eyebrow">XÂY DỰNG HỆ THỐNG QUẢN LÝ VÀ CẢNH BÁO RỦI RO &ldquo;MUA TRƯỚC TRẢ SAU&rdquo; (BNPL)</p>
+              <h2 class="hero-heading">Xin chào, đây là bức tranh rủi ro BNPL hôm nay</h2>
+              <p class="hero-sub" id="heroSummaryText">Đang tổng hợp dư nợ, cảnh báo quá hạn và hàng đợi nhắc nợ ưu tiên...</p>
+            </div>
+            <div class="hero-actions">
+              <button class="btn btn-outline" id="quickSimBtn" type="button">
+                <i data-lucide="calculator"></i> Mô phỏng phí phạt
+              </button>
+              <button class="btn btn-dark" id="heroAddBtn" type="button">
+                <i data-lucide="plus"></i> Thêm khoản mới
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 KPI Cards -->
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-icon navy"><i data-lucide="file-spreadsheet"></i></span>
+                <span class="help-tip" data-tooltip="Tổng số bản ghi khoản BNPL đang được hệ thống nạp (bao gồm cả bản ghi lỗi CN051/CN052 nếu bật).">
+                  <i data-lucide="help-circle"></i>
+                </span>
+              </div>
+              <div class="kpi-label">Tổng số khoản nợ</div>
+              <div class="kpi-value" id="kpiTotal">0</div>
+              <div class="kpi-foot" id="kpiTotalSub">Dữ liệu thực tế từ hệ thống</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-icon red"><i data-lucide="alarm-clock-off"></i></span>
+                <span class="help-tip" data-tooltip="Các khoản hợp lệ đã quá ngày đến hạn và đang phát sinh rủi ro phí phạt.">
+                  <i data-lucide="help-circle"></i>
+                </span>
+              </div>
+              <div class="kpi-label">Số khoản quá hạn</div>
+              <div class="kpi-value danger-text" id="kpiOverdue">0</div>
+              <div class="kpi-foot" id="kpiOverdueSub">Cần ưu tiên thanh toán ngay</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-icon purple"><i data-lucide="shield-x"></i></span>
+                <span class="help-tip" data-tooltip="Các khoản có dư nợ gốc, số tiền trả/tháng hoặc thu nhập <= 0, hoặc kỳ quá hạn âm (VD: CN051, CN052).">
+                  <i data-lucide="help-circle"></i>
+                </span>
+              </div>
+              <div class="kpi-label">Số khoản dữ liệu lỗi</div>
+              <div class="kpi-value purple-text" id="kpiInvalid">0</div>
+              <div class="kpi-foot">Đã tách khỏi tổng dư nợ hợp lệ</div>
+            </article>
+
+            <article class="kpi-card kpi-featured">
+              <div class="kpi-top">
+                <span class="kpi-icon white-glass"><i data-lucide="wallet"></i></span>
+                <span class="help-tip light" data-tooltip="Tổng dư nợ gốc của các khoản BNPL hợp lệ trên cả 4 nền tảng.">
+                  <i data-lucide="help-circle"></i>
+                </span>
+              </div>
+              <div class="kpi-label">Tổng dư nợ hợp lệ</div>
+              <div class="kpi-value" id="kpiPrincipal">0&nbsp;đ</div>
+              <div class="kpi-foot" id="kpiPlatformCount">Trên 4 nền tảng BNPL</div>
+            </article>
+          </div>
+
+          <!-- Charts Row -->
+          <div class="overview-charts-grid">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Dư nợ theo nền tảng BNPL</h3>
+                  <p>So sánh tổng hợp theo Dictionary trên dữ liệu hợp lệ</p>
+                </div>
+                <div class="segmented" id="chartMetricGroup">
+                  <button class="seg-btn active" data-metric="principal" type="button">Dư nợ</button>
+                  <button class="seg-btn" data-metric="count" type="button">Số khoản</button>
+                </div>
+              </div>
+              <div class="chart-box" id="platformBarWrap">
+                <canvas id="platformBarChart"></canvas>
+              </div>
+              <div id="platformBarFallback" class="fallback-bars" hidden></div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Tỷ trọng dư nợ</h3>
+                  <p>Phân bổ theo Kredivo, MoMo, SPayLater, Fundiin</p>
+                </div>
+              </div>
+              <div class="donut-wrap">
+                <canvas id="platformDonutChart"></canvas>
+                <div class="donut-center">
+                  <span>Tổng hợp lệ</span>
+                  <strong id="platformDonutTotal">0&nbsp;đ</strong>
+                </div>
+              </div>
+              <div class="progress-list" id="platformProgressList"></div>
+            </article>
+          </div>
+
+          <!-- Alerts + High-Risk Summary Row -->
+          <div class="overview-bottom-grid">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Cảnh báo cần chú ý</h3>
+                  <p>Sắp xếp ưu tiên bằng hàng đợi Min-Heap (Heapq)</p>
+                </div>
+                <button class="text-link" id="viewAllAlertsBtn" type="button">Xem tất cả →</button>
+              </div>
+              <div class="alert-list" id="overviewAlertsList"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Khoản nợ ưu tiên cao</h3>
+                  <p>Top dư nợ hợp lệ lớn nhất (Merge Sort)</p>
+                </div>
+                <button class="text-link" id="viewAllLoansBtn" type="button">Quản lý chi tiết →</button>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Mã</th>
+                      <th>Nền tảng</th>
+                      <th>Dư nợ gốc</th>
+                      <th>DTI</th>
+                      <th>Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody id="overviewRecentRows"></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW 2: LOANS MANAGEMENT -->
+        <section class="view-section" id="view-loans" hidden>
+          <div class="card">
+            <div class="card-header loans-top-header">
+              <div>
+                <h3>Danh sách khoản nợ BNPL</h3>
+                <p>Tìm kiếm, lọc, sắp xếp Merge Sort và quản lý lịch trả nợ từng khoản</p>
+              </div>
+              <div class="header-actions">
+                <button class="btn btn-outline" id="exportCsvBtn" type="button">
+                  <i data-lucide="download"></i> Xuất CSV
+                </button>
+                <button class="btn btn-coral" id="loansAddBtn" type="button">
+                  <i data-lucide="plus"></i> Thêm khoản nợ
+                </button>
+              </div>
+            </div>
+
+            <div class="tabs-bar" id="loanTabs">
+              <button class="tab-btn active" data-tab="all" type="button">Tất cả</button>
+              <button class="tab-btn" data-tab="overdue" type="button">Quá hạn</button>
+              <button class="tab-btn" data-tab="warning" type="button">Cảnh báo / Đỏ</button>
+              <button class="tab-btn" data-tab="safe" type="button">An toàn</button>
+              <button class="tab-btn" data-tab="invalid" type="button">Dữ liệu lỗi</button>
+            </div>
+
+            <div class="toolbar">
+              <div class="input-with-icon toolbar-search">
+                <i data-lucide="search"></i>
+                <input id="tableSearch" type="search" placeholder="Tìm mã, tên món đồ, nền tảng..." />
+              </div>
+
+              <select id="platformFilter" aria-label="Lọc theo nền tảng">
+                <option value="all">Tất cả nền tảng</option>
+                <option value="Kredivo">Kredivo</option>
+                <option value="MoMo">MoMo</option>
+                <option value="SPayLater">SPayLater</option>
+                <option value="Fundiin">Fundiin</option>
+              </select>
+
+              <select id="statusFilter" aria-label="Lọc theo trạng thái">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="overdue">Quá hạn</option>
+                <option value="ontime">Trong hạn</option>
+                <option value="invalid">Dữ liệu lỗi</option>
+              </select>
+
+              <select id="riskFilter" aria-label="Lọc theo mức độ rủi ro">
+                <option value="all">Tất cả mức rủi ro</option>
+                <option value="red">Quá hạn / Báo động đỏ</option>
+                <option value="yellow">Cảnh báo (30–50%)</option>
+                <option value="green">An toàn (≤30%)</option>
+                <option value="invalid">Dữ liệu lỗi</option>
+              </select>
+
+              <select id="sortSelect" aria-label="Sắp xếp khoản nợ">
+                <option value="principal_desc">Dư nợ giảm dần</option>
+                <option value="principal_asc">Dư nợ tăng dần</option>
+                <option value="monthly_desc">Trả/tháng giảm dần</option>
+                <option value="late_fee_desc">Phí phạt giảm dần</option>
+                <option value="dti_desc">DTI giảm dần</option>
+                <option value="due_asc">Hạn trả sớm nhất</option>
+              </select>
+
+              <label class="switch-inline" title="Bật/tắt bản ghi dữ liệu lỗi CN051/CN052">
+                <input type="checkbox" id="toggleInvalid" checked />
+                <span class="switch-track"></span>
+                <span>Hiện dữ liệu lỗi</span>
+              </label>
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table" id="loansTable">
+                <thead>
+                  <tr>
+                    <th>Mã khoản nợ</th>
+                    <th>Tên món đồ</th>
+                    <th>Nền tảng</th>
+                    <th>Nhóm SP</th>
+                    <th>Dư nợ gốc</th>
+                    <th>Trả/tháng</th>
+                    <th>Ngày đến hạn</th>
+                    <th>Trạng thái</th>
+                    <th>Mức rủi ro</th>
+                    <th class="text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="loansTableBody"></tbody>
+              </table>
+            </div>
+
+            <div class="empty-state" id="loansEmptyState" hidden>
+              <div class="empty-icon"><i data-lucide="search-x"></i></div>
+              <h4>Không tìm thấy khoản nợ phù hợp</h4>
+              <p>Hãy thử xóa bớt điều kiện lọc hoặc đổi từ khóa tìm kiếm.</p>
+              <button class="btn btn-outline" id="resetFiltersBtn" type="button">Xóa bộ lọc</button>
+            </div>
+
+            <div class="table-footer">
+              <span id="tableCountInfo">Hiển thị 0 khoản nợ</span>
+              <div class="pagination" id="paginationControls"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: PLATFORMS -->
+        <section class="view-section" id="view-platforms" hidden>
+          <div class="platform-cards-grid" id="platformsGrid"></div>
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h3>So sánh dư nợ &amp; khoản quá hạn giữa các nền tảng</h3>
+                <p>Bấm vào bất kỳ thẻ nền tảng nào ở trên để lọc nhanh danh sách khoản nợ tương ứng</p>
+              </div>
+            </div>
+            <div class="chart-box tall">
+              <canvas id="platformsCompareChart"></canvas>
+            </div>
+            <div id="platformsCompareFallback" class="fallback-bars" hidden></div>
+          </article>
+        </section>
+
+        <!-- VIEW 4: ALERTS -->
+        <section class="view-section" id="view-alerts" hidden>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Trung tâm cảnh báo quá hạn &amp; ưu tiên</h3>
+                <p>Tổ chức theo thứ tự xử lý khẩn cấp bằng cấu trúc dữ liệu Min-Heap (Heapq)</p>
+              </div>
+              <div class="segmented" id="alertsFilterGroup">
+                <button class="seg-btn active" data-alert="all" type="button">Tất cả</button>
+                <button class="seg-btn" data-alert="overdue" type="button">Quá hạn</button>
+                <button class="seg-btn" data-alert="upcoming" type="button">Sắp hạn</button>
+                <button class="seg-btn" data-alert="dti" type="button">DTI cao</button>
+                <button class="seg-btn" data-alert="invalid" type="button">Bất thường</button>
+              </div>
+            </div>
+            <div class="alert-summary-bar" id="alertsSummaryBadges"></div>
+            <div class="alert-list full" id="alertsFullList"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: RISK ANALYSIS -->
+        <section class="view-section" id="view-risk" hidden>
+          <div class="kpi-grid kpi-grid-3" id="riskSummaryStats"></div>
+
+          <div class="overview-charts-grid">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Phân bổ theo mức độ rủi ro DTI</h3>
+                  <p>Phân loại theo quy tắc If-Else: ≤30% An toàn, 30–50% Cảnh báo, &gt;50% Báo động đỏ</p>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="riskDistributionChart"></canvas>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Dư nợ theo nhóm sản phẩm</h3>
+                  <p>Thống kê Dictionary dựa trên trường category</p>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="categoryBarChart"></canvas>
+              </div>
+              <div id="categoryBarFallback" class="fallback-bars" hidden></div>
+            </article>
+          </div>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h3>Top khoản nợ có áp lực DTI cao nhất</h3>
+                <p>Tỷ lệ trả nợ/thu nhập lớn làm tăng nguy cơ trễ hạn dây chuyền</p>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Mã</th>
+                    <th>Tên món đồ</th>
+                    <th>Nền tảng</th>
+                    <th>Trả/tháng</th>
+                    <th>Thu nhập/tháng</th>
+                    <th>Chỉ số DTI</th>
+                    <th>Phí phạt ước tính</th>
+                    <th>Đánh giá</th>
+                  </tr>
+                </thead>
+                <tbody id="topRiskRows"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- VIEW 6: SIMULATOR -->
+        <section class="view-section" id="view-simulator" hidden>
+          <div class="simulator-grid">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Thêm khoản nợ &amp; Mô phỏng phạt trễ hạn</h3>
+                  <p>Giữ nguyên công thức đánh giá DTI &amp; phí phạt lũy kế 1–3 kỳ hiện tại</p>
+                </div>
+              </div>
+              <form id="simForm" class="form-grid-2">
+                <div class="field">
+                  <label>Mã khoản nợ</label>
+                  <input name="id" placeholder="VD: CN053" required />
+                </div>
+                <div class="field">
+                  <label>Tên món đồ</label>
+                  <input name="item_name" placeholder="VD: Tai nghe Bluetooth" required />
+                </div>
+                <div class="field">
+                  <label>Nền tảng BNPL</label>
+                  <select name="platform">
+                    <option value="SPayLater">SPayLater</option>
+                    <option value="Kredivo">Kredivo</option>
+                    <option value="MoMo">MoMo</option>
+                    <option value="Fundiin">Fundiin</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Nhóm sản phẩm</label>
+                  <input name="category" placeholder="VD: Điện tử" value="Điện tử" />
+                </div>
+                <div class="field">
+                  <label>Dư nợ gốc (VNĐ)</label>
+                  <input name="principal_amount" type="number" min="1" step="1000" placeholder="VD: 12000000" required />
+                </div>
+                <div class="field">
+                  <label>Trả mỗi tháng (VNĐ)</label>
+                  <input name="monthly_payment" type="number" min="1" step="1000" placeholder="VD: 4000000" required />
+                </div>
+                <div class="field">
+                  <label>Thu nhập mỗi tháng (VNĐ)</label>
+                  <input name="monthly_income_vnd" type="number" min="1" step="1000" placeholder="VD: 12000000" required />
+                </div>
+                <div class="field">
+                  <label>Ngày đến hạn</label>
+                  <input name="due_date" type="date" value="2027-01-15" required />
+                </div>
+                <div class="field">
+                  <label>Số kỳ mô phỏng trễ hạn</label>
+                  <select name="periods">
+                    <option value="1">Trễ 1 kỳ</option>
+                    <option value="2">Trễ 2 kỳ</option>
+                    <option value="3" selected>Trễ 3 kỳ</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Chế độ tính mô phỏng</label>
+                  <select name="compound">
+                    <option value="true" selected>Lũy kế (theo /api/simulate)</option>
+                    <option value="false">Phí đơn (như bảng dư nợ)</option>
+                  </select>
+                </div>
+                <div class="field-full form-actions">
+                  <button class="btn btn-outline" id="simCalcOnlyBtn" type="button">
+                    <i data-lucide="calculator"></i> Tính toán rủi ro
+                  </button>
+                  <button class="btn btn-coral" id="simAddBtn" type="submit">
+                    <i data-lucide="plus"></i> Thêm khoản nợ &amp; Mô phỏng
+                  </button>
+                </div>
+              </form>
+            </article>
+
+            <article class="card sim-result-card" id="simResultPanel">
+              <div class="empty-state compact-empty">
+                <div class="empty-icon coral"><i data-lucide="calculator"></i></div>
+                <h4>Kết quả mô phỏng sẽ hiển thị tại đây</h4>
+                <p>Nhập thông tin bên trái rồi bấm <strong>Tính toán rủi ro</strong> hoặc <strong>Thêm khoản nợ</strong> để xem chi tiết phí phạt từng kỳ, DTI và khuyến nghị.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW 7: REPORTS -->
+        <section class="view-section" id="view-reports" hidden>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Báo cáo thống kê tổng hợp BNPL</h3>
+                <p id="reportSourceStatus">Nguồn dữ liệu: đang kiểm tra...</p>
+              </div>
+              <div class="header-actions no-print">
+                <button class="btn btn-outline" id="reportExportCsvBtn" type="button">
+                  <i data-lucide="file-spreadsheet"></i> Tải CSV
+                </button>
+                <button class="btn btn-outline" id="reportExportJsonBtn" type="button">
+                  <i data-lucide="braces"></i> Tải JSON
+                </button>
+                <button class="btn btn-coral" id="printReportBtn" type="button">
+                  <i data-lucide="printer"></i> In / Xuất PDF
+                </button>
+              </div>
+            </div>
+
+            <div class="kpi-grid" id="reportSummaryGrid"></div>
+
+            <div class="overview-charts-grid" style="margin-top: 20px;">
+              <div>
+                <h4 class="sub-heading">Thống kê theo nền tảng BNPL</h4>
+                <div class="table-scroll">
+                  <table class="data-table compact">
+                    <thead>
+                      <tr>
+                        <th>Nền tảng</th>
+                        <th>Số khoản</th>
+                        <th>Quá hạn</th>
+                        <th>Tổng dư nợ</th>
+                        <th>Tỷ trọng</th>
+                      </tr>
+                    </thead>
+                    <tbody id="reportPlatformRows"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div>
+                <h4 class="sub-heading">Thống kê theo nhóm sản phẩm</h4>
+                <div class="table-scroll">
+                  <table class="data-table compact">
+                    <thead>
+                      <tr>
+                        <th>Nhóm sản phẩm</th>
+                        <th>Số khoản</th>
+                        <th>Tổng dư nợ</th>
+                        <th>Tỷ trọng</th>
+                      </tr>
+                    </thead>
+                    <tbody id="reportCategoryRows"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 8: SETTINGS -->
+        <section class="view-section" id="view-settings" hidden>
+          <div class="settings-grid">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Tùy chỉnh hiển thị</h3>
+                  <p>Lưu cấu hình trực tiếp trên trình duyệt</p>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <strong>Hiển thị bản ghi dữ liệu lỗi</strong>
+                  <p>Bao gồm CN051, CN052 khi xem bảng quản lý khoản nợ</p>
+                </div>
+                <label class="switch-inline">
+                  <input type="checkbox" id="settingShowInvalid" checked />
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <strong>Chế độ bảng thu gọn</strong>
+                  <p>Giảm chiều cao dòng để xem nhiều khoản hơn trên màn hình nhỏ</p>
+                </div>
+                <label class="switch-inline">
+                  <input type="checkbox" id="settingCompactMode" />
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <strong>Số dòng mỗi trang</strong>
+                  <p>Áp dụng cho bảng Quản lý khoản nợ</p>
+                </div>
+                <select id="settingPageSize" class="setting-select">
+                  <option value="8">8 dòng</option>
+                  <option value="10" selected>10 dòng</option>
+                  <option value="15">15 dòng</option>
+                  <option value="25">25 dòng</option>
+                </select>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Kết nối Backend &amp; Dữ liệu phiên</h3>
+                  <p>Kiểm tra sức khỏe Flask API và khôi phục bản gốc</p>
+                </div>
+              </div>
+
+              <div class="setting-row vertical">
+                <div class="setting-action-line">
+                  <div>
+                    <strong>Kiểm tra Flask API (<code>/api/health</code>)</strong>
+                    <p>Xác nhận trạng thái kết nối backend Python trên Vercel</p>
+                  </div>
+                  <button class="btn btn-outline" id="checkApiBtn" type="button">
+                    <i data-lucide="activity"></i> Kiểm tra
+                  </button>
+                </div>
+                <div id="apiCheckResult" class="api-check-box" hidden></div>
+              </div>
+
+              <div class="setting-row">
+                <div>
+                  <strong>Khôi phục dữ liệu gốc</strong>
+                  <p>Xóa các thao tác Thêm/Sửa/Xóa tạm thời trong phiên trình duyệt và nạp lại nguồn gốc</p>
+                </div>
+                <button class="btn btn-danger-outline" id="resetDataBtn" type="button">
+                  <i data-lucide="rotate-ccw"></i> Khôi phục
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
     </div>
-    <div class="card">
-      <h3>⏰ Hàng đợi nhắc nợ ưu tiên (Heapq)</h3>
-      <div id="reminderList"></div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT LOAN -->
+  <div class="modal-overlay" id="loanModal" hidden>
+    <div class="modal-dialog modal-lg" role="dialog" aria-modal="true" aria-labelledby="loanModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="loanModalTitle">Thêm khoản nợ BNPL mới</h3>
+          <p>Dữ liệu thêm/sửa được cập nhật tức thì trên biểu đồ, KPI và hàng đợi nhắc nợ</p>
+        </div>
+        <button class="icon-btn" id="closeLoanModal" type="button" aria-label="Đóng">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <form id="loanForm" class="modal-body">
+        <div class="form-grid-2">
+          <div class="field">
+            <label>Mã khoản nợ</label>
+            <input name="id" placeholder="VD: CN053" required />
+          </div>
+          <div class="field">
+            <label>Tên món đồ</label>
+            <input name="item_name" placeholder="VD: Điện thoại trả góp" required />
+          </div>
+          <div class="field">
+            <label>Nền tảng BNPL</label>
+            <select name="platform">
+              <option value="SPayLater">SPayLater</option>
+              <option value="Kredivo">Kredivo</option>
+              <option value="MoMo">MoMo</option>
+              <option value="Fundiin">Fundiin</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Nhóm sản phẩm</label>
+            <input name="category" placeholder="VD: Điện tử" value="Điện tử" />
+          </div>
+          <div class="field">
+            <label>Dư nợ gốc (VNĐ)</label>
+            <input name="principal_amount" type="number" min="1" step="1000" required />
+          </div>
+          <div class="field">
+            <label>Trả mỗi tháng (VNĐ)</label>
+            <input name="monthly_payment" type="number" min="1" step="1000" required />
+          </div>
+          <div class="field">
+            <label>Thu nhập mỗi tháng (VNĐ)</label>
+            <input name="monthly_income_vnd" type="number" min="1" step="1000" required />
+          </div>
+          <div class="field">
+            <label>Ngày đến hạn</label>
+            <input name="due_date" type="date" value="2027-01-15" required />
+          </div>
+          <div class="field">
+            <label>Số kỳ mô phỏng trễ hạn</label>
+            <select name="periods">
+              <option value="1">1 kỳ</option>
+              <option value="2">2 kỳ</option>
+              <option value="3" selected>3 kỳ</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Chế độ tính phí phạt</label>
+            <select name="compound">
+              <option value="true" selected>Lũy kế (theo /api/simulate)</option>
+              <option value="false">Phí đơn (theo bảng nợ)</option>
+            </select>
+          </div>
+        </div>
+        <div id="modalSimPreview" class="modal-sim-preview" hidden></div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" id="cancelLoanModal" type="button">Hủy</button>
+          <button class="btn btn-outline" id="modalSimBtn" type="button">
+            <i data-lucide="calculator"></i> Tính rủi ro
+          </button>
+          <button class="btn btn-coral" id="modalSaveBtn" type="submit">
+            <i data-lucide="check"></i> Thêm khoản nợ
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
-  <div class="card" style="margin-bottom: 16px;">
-    <h3>➕ Thêm khoản BNPL &amp; Mô phỏng phạt trễ hạn (1–3 kỳ)</h3>
-    <form id="addForm" class="form-grid">
-      <input name="id" placeholder="Mã (VD: BNPL999)" required />
-      <input name="item_name" placeholder="Tên món đồ" required />
-      <select name="platform">
-        <option>SPayLater</option>
-        <option>Kredivo</option>
-        <option>MoMo</option>
-        <option>Fundiin</option>
-      </select>
-      <input name="category" placeholder="Danh mục (VD: Điện tử)" value="Điện tử" />
-      <input name="principal_amount" type="number" placeholder="Dư nợ gốc (VNĐ)" required />
-      <input name="monthly_payment" type="number" placeholder="Trả/tháng (VNĐ)" required />
-      <input name="monthly_income_vnd" type="number" placeholder="Thu nhập/tháng (VNĐ)" required />
-      <input name="due_date" type="date" value="2027-01-15" required />
-      <select name="periods">
-        <option value="1">Mô phỏng trễ 1 kỳ</option>
-        <option value="2">Mô phỏng trễ 2 kỳ</option>
-        <option value="3" selected>Mô phỏng trễ 3 kỳ</option>
-      </select>
-      <button type="submit">Thêm &amp; Tính rủi ro</button>
-    </form>
-    <div id="simResult" style="margin-top: 10px; font-size: 13px;"></div>
+  <!-- MODAL: LOAN DETAIL & SCHEDULE -->
+  <div class="modal-overlay" id="scheduleModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="scheduleModalTitle">Chi tiết khoản nợ</h3>
+          <p id="scheduleModalSub">Lịch trả nợ dự kiến</p>
+        </div>
+        <button class="icon-btn" id="closeScheduleModal" type="button" aria-label="Đóng">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-meta-grid" id="scheduleMeta"></div>
+        <div id="scheduleModalBody" class="table-scroll"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="scheduleSimBtn" type="button">
+          <i data-lucide="calculator"></i> Đưa sang Mô phỏng phí phạt
+        </button>
+        <button class="btn btn-dark" id="doneScheduleModal" type="button">Đóng</button>
+      </div>
+    </div>
   </div>
 
-  <div class="toolbar">
-    <input id="searchInput" placeholder="Tìm mã, tên, nền tảng..." />
-    <select id="sortSelect">
-      <option value="principal_amount">Sắp xếp: Dư nợ giảm dần</option>
-      <option value="late_fee">Sắp xếp: Phí phạt ước tính giảm dần</option>
-      <option value="monthly_payment">Sắp xếp: Trả/tháng giảm dần</option>
-    </select>
-    <select id="riskFilter">
-      <option value="all">Tất cả mức rủi ro</option>
-      <option value="green">An toàn</option>
-      <option value="yellow">Cảnh báo / Sắp hạn</option>
-      <option value="red">Quá hạn / Báo động đỏ</option>
-      <option value="invalid">Dữ liệu lỗi</option>
-    </select>
-    <label><input type="checkbox" id="toggleInvalid" checked /> Hiện CN051/CN052 (dữ liệu lỗi)</label>
+  <!-- MODAL: CONFIRM DELETE -->
+  <div class="modal-overlay" id="confirmDeleteModal" hidden>
+    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Xóa khoản nợ?</h3>
+        <button class="icon-btn" id="closeDeleteModal" type="button" aria-label="Đóng">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="delete-msg">Bạn có chắc muốn xóa khoản <strong id="deleteLoanLabel"></strong> khỏi phiên làm việc hiện tại?</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="cancelDeleteBtn" type="button">Hủy</button>
+        <button class="btn btn-danger" id="confirmDeleteBtn" type="button">Xóa khoản</button>
+      </div>
+    </div>
   </div>
 
-  <table>
-    <thead>
-      <tr>
-        <th>Mã</th><th>Khoản BNPL</th><th>Nền tảng</th><th>Dư nợ</th><th>Trả/tháng</th><th>DTI</th><th>Phí phạt ước tính</th><th>Trạng thái</th><th>Lịch trả nợ</th>
-      </tr>
-    </thead>
-    <tbody id="loanRows"></tbody>
-  </table>
-
-  <div class="card" id="scheduleBox" style="margin-top: 16px; display: none;">
-    <h3 id="scheduleTitle">Lịch trả nợ</h3>
-    <div id="scheduleBody"></div>
-  </div>
+  <!-- TOASTS -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <script src="./script.js" defer></script>
 </body>
