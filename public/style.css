@@ -1958,3 +1958,35 @@ body.compact-table .data-table td {
   .content-wrap { padding: 0 !important; max-width: none !important; }
   .card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
 }
+/* Sửa lỗi icon kính lúp do Lucide thay <i> thành <svg> */
+.topbar-search svg,
+.input-with-icon svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.topbar-search input { padding-left: 38px; }
+.input-with-icon input { padding-left: 36px; }
+
+/* Ẩn nút hamburger trên desktop, chỉ hiện ở màn hình <= 900px */
+.topbar-left .mobile-menu-btn { display: none; }
+@media (max-width: 900px) {
+  .topbar-left .mobile-menu-btn { display: inline-grid; }
+}
+
+/* Sửa lỗi dấu chấm bị xếp dọc trên nhãn Kredivo/MoMo trong thẻ cảnh báo */
+.alert-info span { display: inline-flex; }
+.alert-info > span {
+  display: block;
+  margin-top: 3px;
+}
+
+/* Mở rộng nhẹ popover thông báo để bớt chật */
+.popover-panel { width: 380px; max-width: calc(100vw - 24px); }
+.popover-body .alert-item { padding: 10px 12px; }
