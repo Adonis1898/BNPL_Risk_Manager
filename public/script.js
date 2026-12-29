@@ -3,7 +3,7 @@
 
   // Màu chữ và đường lưới biểu đồ cho nền tối
   window.addEventListener('DOMContentLoaded', () => {
-    if (window.Chart) { Chart.defaults.color = '#c3c7e0'; Chart.defaults.borderColor = '#282d4f'; }
+    if (window.Chart) { Chart.defaults.color = '#c3c7e0'; Chart.defaults.borderColor = '#282d4f'; Chart.defaults.font.family = "'Be Vietnam Pro', sans-serif"; }
   });
 
   const PLATFORM_COLORS = {
@@ -557,11 +557,11 @@
     if (state.dataSource === 'json') {
       dots.classList.add('api');
       sideDot.classList.add('api');
-      txt.textContent = 'Dữ liệu JSON';
+      txt.textContent = state.mode === 'personal' ? 'Dữ liệu của bạn' : 'Dữ liệu kiểm thử';
       sideTitle.textContent = 'Đã tải dữ liệu';
-      sideSub.textContent = 'sample_data.json';
+      sideSub.textContent = state.mode === 'personal' ? 'Lưu trên trình duyệt này' : 'sample_data.json';
       fallbackBanner.hidden = true;
-      reportSrc.textContent = 'Nguồn dữ liệu: sample_data.json';
+      reportSrc.textContent = `Nguồn dữ liệu: ${state.mode === 'personal' ? 'khoản nợ của bạn' : 'sample_data.json'}`;
     } else {
       dots.classList.add('error');
       sideDot.classList.add('error');
@@ -1106,8 +1106,29 @@
       '<div class="empty-state compact-empty"><p>Không có thông báo mới.</p></div>';
   }
 
+  function renderGauge() {
+    const personal = state.mode === 'personal';
+    $('dtiGauge').hidden = !personal;
+    if (!personal) return;
+    const total = state.loans.filter((l) => l._isValid && !isPaid(l)).reduce((t, l) => t + Number(l.monthly_payment), 0);
+    const text = $('dtiText');
+    const fill = $('dtiFill');
+    if (!(state.income > 0)) {
+      text.textContent = 'Hãy nhập thu nhập lớn hơn 0 để tính tỷ lệ nợ.';
+      fill.style.width = '0';
+      return;
+    }
+    const pct = (total / state.income) * 100;
+    const [level, label] = pct > 50 ? ['red', 'Báo động đỏ'] : pct > 30 ? ['yellow', 'Cảnh báo bẫy tiêu dùng'] : ['green', 'An toàn'];
+    const overdue = state.loans.filter((l) => l._isValid && l.is_overdue).length;
+    text.innerHTML = `<strong>${pct.toFixed(1)}%</strong> thu nhập dành để trả góp (${fmtVnd(total)}/tháng). ${overdue ? `Báo động đỏ: ${overdue} khoản quá hạn.` : label + '.'}`;
+    fill.style.width = `${Math.min(100, pct)}%`;
+    fill.className = overdue ? 'red' : level;
+  }
+
   function renderAll() {
     setStatusUI();
+    renderGauge();
     const analytics = computeAnalytics();
     renderNotifications(analytics);
     if (state.activeView === 'overview') renderOverview(analytics);
@@ -1678,13 +1699,21 @@
           .map(([n, t, min, step]) => `<label style="display:flex;flex-direction:column;gap:4px">${t}<input name="${n}" type="number" min="${min}" step="${step}" required></label>`).join(''));
       fillExtra($(id), {});
     });
-    $('loadingSkeleton').insertAdjacentHTML('beforebegin', `<div class="card" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px">
-      <label>Chế độ <select id="modeSelect"><option value="personal">Cá nhân (cộng dồn mọi app)</option><option value="test">Dữ liệu kiểm thử (mỗi dòng một người)</option></select></label>
-      <label id="incomeBox">Thu nhập/tháng (đ) <input id="incomeInput" type="number" min="1" step="100000"></label><span id="engineInfo"></span></div>`);
+    $('loadingSkeleton').insertAdjacentHTML('beforebegin', `<section class="dti-bar" aria-label="Tỷ lệ nợ trên thu nhập">
+      <div class="dti-controls">
+        <label>Chế độ<select id="modeSelect"><option value="personal">Cá nhân</option><option value="test">Dữ liệu kiểm thử</option></select></label>
+        <label id="incomeBox">Thu nhập mỗi tháng (đ)<input id="incomeInput" type="number" min="1" step="100000"></label>
+      </div>
+      <div id="dtiGauge" class="dti-gauge">
+        <p id="dtiText" aria-live="polite"></p>
+        <div class="dti-track"><i id="dtiFill"></i></div>
+        <div class="dti-scale"><span style="left:0">0%</span><span style="left:30%">30% cảnh báo</span><span style="left:50%">50% báo động</span><span style="right:0">100%</span></div>
+      </div>
+      <small id="engineInfo"></small></section>`);
     const sync = () => { $('modeSelect').value = state.mode; $('incomeInput').value = state.income; $('incomeBox').hidden = state.mode !== 'personal'; };
     sync();
     $('modeSelect').addEventListener('change', (e) => { state.mode = e.target.value; state.page = 1; store.set('bnpl_mode', state.mode); sync(); fillExtra($('simForm'), {}); loadData(false); });
-    $('incomeInput').addEventListener('change', (e) => { state.income = Number(e.target.value); store.set('bnpl_income', state.income); fillExtra($('simForm'), {}); derive(); renderAll(); });
+    $('incomeInput').addEventListener('change', (e) => { state.income = Math.max(0, Number(e.target.value) || 0); if (!state.income) toast('Thu nhập phải lớn hơn 0.', 'warning'); store.set('bnpl_income', state.income); fillExtra($('simForm'), {}); derive(); renderAll(); });
     bindEvents();
     loadData(false);
   });
