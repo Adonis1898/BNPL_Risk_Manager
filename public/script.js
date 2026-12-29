@@ -46,6 +46,55 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // ---- Ngày, phí phạt, lưu trữ ----
+  const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayIso = () => isoLocal(new Date());
+  function addMonths(base, n, anchor) {
+    const d = new Date(base.getFullYear(), base.getMonth() + n, 1);
+    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(anchor || base.getDate(), last));
+    return d;
+  }
+  const isPaid = (l) => l.remaining_terms !== undefined && Number(l.remaining_terms) === 0;
+  const isOverdue = (l) => !isPaid(l) && (l.is_overdue === true || Number(l.overdue_periods) > 0 || Boolean(l.due_date && l.due_date < todayIso()));
+  const store = {
+    get(k, fallback) { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* bỏ qua */ } },
+  };
+  const DEMO = [['SPayLater', 'Tai nghe', 'Điện tử', 900000, 10], ['Kredivo', 'Điện thoại', 'Điện tử', 1500000, 18], ['MoMo', 'Quần áo', 'Thời trang', 400000, 25], ['Fundiin', 'Nồi chiên', 'Gia dụng', 500000, 40]]
+    .map(([platform, item_name, category, pay, days], i) => ({
+      id: `BNPL00${i + 1}`, platform, item_name, category, monthly_payment: pay, principal_amount: pay * 3,
+      total_terms: 3, remaining_terms: 3, due_date: isoLocal(new Date(Date.now() + days * 86400000)),
+      late_fee_fixed: 30000, late_fee_rate: 0.05, is_overdue: false,
+    }));
+
+  function derive() {
+    const personal = state.mode === 'personal';
+    const rows = state.rawLoans.map((r) => (personal ? { ...r, monthly_income_vnd: state.income } : r));
+    const total = rows.filter((r) => !isPaid(r) && Number(r.monthly_payment) > 0 && Number(r.principal_amount) > 0)
+      .reduce((s, r) => s + Number(r.monthly_payment), 0);
+    state.loans = rows.map((r) => enrichLoan(r, personal && state.income > 0 ? (total / state.income) * 100 : null));
+  }
+  function commit() {
+    store.set(`bnpl_loans_${state.mode}`, state.rawLoans);
+    state.hasSessionEdits = true;
+    derive();
+    renderAll();
+  }
+  function markPaid(id) {
+    const l = state.rawLoans.find((x) => x.id === id);
+    if (!l || isPaid(l)) return;
+    const due = parseDateSafe(l.due_date) || new Date();
+    l.anchor_day = l.anchor_day || due.getDate();
+    l.remaining_terms = Math.max(0, Number(l.remaining_terms ?? 1) - 1);
+    l.principal_amount = l.remaining_terms ? Math.max(0, Number(l.principal_amount) - Number(l.monthly_payment)) : 0;
+    l.due_date = isoLocal(addMonths(due, 1, l.anchor_day));
+    l.overdue_periods = Math.max(0, Number(l.overdue_periods || 0) - 1);
+    l.is_overdue = l.overdue_periods > 0;
+    toast(l.remaining_terms ? `Đã trả 1 kỳ của ${id}.` : `Đã tất toán ${id}.`, 'success');
+    commit();
+  }
+
   function escapeHtml(val) {
     return String(val ?? '')
       .replace(/&/g, '&amp;')
@@ -126,10 +175,7 @@
   }
 
   function estimateLateFee(item) {
-    if (Number.isFinite(Number(item.estimated_late_fee)) && item.estimated_late_fee !== undefined && item.estimated_late_fee !== null && !item._edited) {
-      return Number(item.estimated_late_fee);
-    }
-    if (!item.is_overdue) return 0;
+    if (isPaid(item)) return 0;
     const fixed = Number(item.late_fee_fixed || 0);
     const payment = Number(item.monthly_payment || 0);
     const rate = Number(item.late_fee_rate ?? 0.05);
@@ -137,11 +183,12 @@
     return (fixed + payment * rate) * periods;
   }
 
-  function classifyLoan(item) {
-    const errs = validateLoan(item);
+  function classifyLoan(item, totalDti) {
+    const errs = isPaid(item) ? [] : validateLoan(item);
     const income = Number(item.monthly_income_vnd || 0);
     const payment = Number(item.monthly_payment || 0);
-    const dti = income > 0 && Number.isFinite(payment) ? (payment / income) * 100 : null;
+    const dti = totalDti ?? (income > 0 && Number.isFinite(payment) ? (payment / income) * 100 : null);
+    if (isPaid(item)) return { isValid: true, errs: [], dti: null, level: 'green', label: 'Đã tất toán', statusText: 'Đã tất toán' };
     if (errs.length > 0) {
       return { isValid: false, errs, dti, level: 'invalid', label: 'Dữ liệu lỗi', statusText: 'Bất thường' };
     }
@@ -157,8 +204,9 @@
     return { isValid: true, errs: [], dti, level: 'green', label: 'An toàn', statusText: 'Trong hạn' };
   }
 
-  function enrichLoan(item) {
-    const meta = classifyLoan(item);
+  function enrichLoan(raw, totalDti) {
+    const item = { ...raw, is_overdue: isOverdue(raw) };
+    const meta = classifyLoan(item, totalDti);
     return {
       ...item,
       // Bỏ tiền tố lặp lại "Khoản BNPL - " khỏi tên hiển thị
@@ -247,7 +295,7 @@
       return b.monthly - a.monthly;
     });
 
-    loans.forEach((l) => {
+    loans.filter((l) => !isPaid(l)).forEach((l) => {
       const dueDate = parseDateSafe(l.due_date);
       const diffDays = dueDate ? Math.round((dueDate.getTime() - today.getTime()) / msDay) : 999;
 
@@ -308,7 +356,7 @@
   }
 
   function computeAnalytics() {
-    const valid = state.loans.filter((l) => l._isValid);
+    const valid = state.loans.filter((l) => l._isValid && !isPaid(l));
     const invalid = state.loans.filter((l) => !l._isValid);
     const overdue = valid.filter((l) => l.is_overdue);
     const byPlatform = {};
@@ -333,7 +381,7 @@
 
     const totalPrincipal = valid.reduce((s, l) => s + Number(l.principal_amount || 0), 0);
     const totalMonthly = valid.reduce((s, l) => s + Number(l.monthly_payment || 0), 0);
-    const totalLateFee = valid.reduce((s, l) => s + Number(l._lateFee || 0), 0);
+    const totalLateFee = valid.reduce((s, l) => s + (l.is_overdue ? Number(l._lateFee || 0) : 0), 0);
 
     const riskCounts = {
       green: valid.filter((l) => !l.is_overdue && l._dti !== null && l._dti <= 30).length,
@@ -365,7 +413,7 @@
     const periods = Math.max(1, Math.min(3, Number(payload.periods || 3)));
     const compound = String(payload.compound) !== 'false';
 
-    const dti = income > 0 ? (payment / income) * 100 : null;
+    const dti = income > 0 ? ((payment + Number(payload.existing_monthly_payment || 0)) / income) * 100 : null;
     let riskLevel = 'green';
     let riskLabel = 'An toàn';
     if (dti === null || dti > 50) {
@@ -376,19 +424,16 @@
       riskLabel = 'Cảnh báo (>30%)';
     }
 
-    let running = payment;
+    let running = 0;
+    let principal = 0;
     let totalPenalty = 0;
     const breakdown = [];
     for (let p = 1; p <= periods; p++) {
-      const fee = fixedFee + (compound ? running : payment) * rate;
+      principal += payment;
+      const fee = fixedFee + (compound ? running + payment : principal) * rate;
       totalPenalty += fee;
-      if (compound) running += fee;
-      breakdown.push({
-        period: p,
-        fee: Math.round(fee),
-        cumulativePenalty: Math.round(totalPenalty),
-        balanceAfter: Math.round(payment + totalPenalty),
-      });
+      running = principal + totalPenalty;
+      breakdown.push({ period: p, fee: Math.round(fee), cumulativePenalty: Math.round(totalPenalty), balanceAfter: Math.round(running) });
     }
 
     let advice = 'Khoản trả hàng tháng nằm trong ngưỡng an toàn (DTI ≤ 30%). Duy trì lịch thanh toán đúng hạn để tránh phí phạt.';
@@ -405,21 +450,23 @@
       periods,
       compound,
       totalPenalty: Math.round(totalPenalty),
-      totalPayable: Math.round(payment + totalPenalty),
+      totalPayable: Math.round(running),
       breakdown,
       advice,
     };
   }
 
-  async function runSimulation(payload) {
+  async function runSimulation(input) {
+    const others = state.mode === 'personal'
+      ? state.loans.filter((l) => l._isValid && !isPaid(l) && l.id !== input.id).reduce((s, l) => s + Number(l.monthly_payment), 0)
+      : 0;
+    const payload = { ...input, existing_monthly_payment: others };
     try {
       const res = await fetch('/api/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...payload,
-          late_fee_fixed: 30000,
-          late_fee_rate: 0.05,
           compound: String(payload.compound) !== 'false',
         }),
       });
@@ -431,7 +478,8 @@
         source: 'api',
         risk: data.risk || local.risk,
         totalPenalty: Math.round(Number(data.simulation?.total_penalty ?? local.totalPenalty)),
-        totalPayable: Math.round(local.payment + Number(data.simulation?.total_penalty ?? local.totalPenalty)),
+        totalPayable: Math.round(Number(data.simulation?.total_payable ?? local.totalPayable)),
+        breakdown: data.simulation?.schedule?.map((r) => ({ period: r.period, fee: r.period_penalty, cumulativePenalty: r.cumulative_penalty, balanceAfter: r.total_payable })) || local.breakdown,
       };
     } catch {
       return simulateLocal(payload);
@@ -767,6 +815,7 @@
         <td class="text-right">
           <div class="row-actions">
             <button class="row-btn" data-action="detail" data-id="${escapeHtml(l.id)}" title="Xem chi tiết & lịch trả nợ"><i data-lucide="eye"></i></button>
+            <button class="row-btn" data-action="paid" data-id="${escapeHtml(l.id)}" title="Đã thanh toán kỳ này"><i data-lucide="check"></i></button>
             <button class="row-btn" data-action="edit" data-id="${escapeHtml(l.id)}" title="Chỉnh sửa"><i data-lucide="pencil"></i></button>
             <button class="row-btn danger" data-action="delete" data-id="${escapeHtml(l.id)}" title="Xóa"><i data-lucide="trash-2"></i></button>
           </div>
@@ -977,7 +1026,7 @@
       <div class="meta-chip"><span>Tổng khoản ghi nhận</span><strong>${state.loans.length}</strong></div>
       <div class="meta-chip"><span>Khoản hợp lệ / Lỗi</span><strong>${analytics.valid.length} / ${analytics.invalid.length}</strong></div>
       <div class="meta-chip"><span>Tổng dư nợ hợp lệ</span><strong>${fmtVnd(analytics.totalPrincipal)}</strong></div>
-      <div class="meta-chip"><span>Tổng trả/tháng &amp; Phí phạt</span><strong>${fmtVnd(analytics.totalMonthly)}</strong></div>`;
+      <div class="meta-chip"><span>Tổng trả/tháng &amp; Phí phạt</span><strong>${fmtVnd(analytics.totalMonthly)} / ${fmtVnd(analytics.totalLateFee)}</strong></div>`;
 
     const platEntries = Object.entries(analytics.byPlatform).sort((a, b) => b[1].principal - a[1].principal);
     $('reportPlatformRows').innerHTML = platEntries.map(([name, v]) => `
@@ -1057,18 +1106,18 @@
       <div class="card-header" style="margin-bottom:10px">
         <div>
           <h3>Kết quả mô phỏng — ${escapeHtml(item.id || 'Khoản mới')}</h3>
-          <p>${sim.source === 'api' ? 'Tính trực tiếp từ Flask /api/simulate' : 'Ước tính dự phòng trình duyệt (công thức cơ bản 30.000đ + 5%/kỳ)'}</p>
+          <p>${sim.source === 'api' ? 'Tính trực tiếp từ Flask /api/simulate' : 'Ước tính dự phòng trình duyệt (theo phí đã nhập)'}</p>
         </div>
         ${renderStatusBadge(sim.risk.level, `${sim.risk.label}${sim.risk.dti_percent !== null ? ' • ' + sim.risk.dti_percent + '%' : ''}`)}
       </div>
       <div class="sim-kpi-row">
         <div class="sim-mini-box"><span>Dư nợ gốc</span><strong>${fmtVnd(item.principal_amount)}</strong></div>
         <div class="sim-mini-box accent"><span>Phí phạt dự kiến (${sim.periods} kỳ)</span><strong>${fmtVnd(sim.totalPenalty)}</strong></div>
-        <div class="sim-mini-box"><span>Tổng phải trả kỳ trễ</span><strong>${fmtVnd(sim.totalPayable)}</strong></div>
+        <div class="sim-mini-box"><span>Tổng gốc dồn + phạt</span><strong>${fmtVnd(sim.totalPayable)}</strong></div>
       </div>
       <div class="table-scroll">
         <table class="data-table compact">
-          <thead><tr><th>Kỳ trễ</th><th>Phí phát sinh</th><th>Phạt cộng dồn</th><th>Kỳ + phạt</th></tr></thead>
+          <thead><tr><th>Kỳ trễ</th><th>Phí phát sinh</th><th>Phạt cộng dồn</th><th>Gốc dồn + phạt</th></tr></thead>
           <tbody>${breakdownRows}</tbody>
         </table>
       </div>
@@ -1086,18 +1135,24 @@
       principal_amount: Number(fd.get('principal_amount')),
       monthly_payment: Number(fd.get('monthly_payment')),
       monthly_income_vnd: Number(fd.get('monthly_income_vnd')),
-      due_date: String(fd.get('due_date') || '2027-01-15'),
+      due_date: String(fd.get('due_date') || todayIso()),
       periods: Number(fd.get('periods') || 3),
       compound: String(fd.get('compound') || 'true'),
-      remaining_terms: 3,
-      late_fee_fixed: 30000,
-      late_fee_rate: 0.05,
-      is_overdue: false,
-      overdue_periods: 0,
+      remaining_terms: Number(fd.get('remaining_terms') || 3),
+      late_fee_fixed: Number(fd.get('late_fee_fixed') || 0),
+      late_fee_rate: Number(fd.get('late_fee_pct') || 0) / 100,
     };
   }
 
   /* ---------- MODALS ---------- */
+  function fillExtra(form, l) {
+    form.remaining_terms.value = l.remaining_terms ?? 3;
+    form.late_fee_fixed.value = l.late_fee_fixed ?? 30000;
+    form.late_fee_pct.value = +(Number(l.late_fee_rate ?? 0.05) * 100).toFixed(2);
+    if (state.mode === 'personal') form.monthly_income_vnd.value = state.income;
+    form.monthly_income_vnd.readOnly = state.mode === 'personal';
+  }
+
   function openLoanModal(loan = null) {
     const form = $('loanForm');
     form.reset();
@@ -1124,6 +1179,7 @@
       form.category.value = 'Điện tử';
       form.due_date.value = '2027-01-15';
     }
+    fillExtra(form, loan || {});
     $('loanModal').hidden = false;
     refreshIcons();
   }
@@ -1142,16 +1198,15 @@
       <div class="meta-chip"><span>Phí phạt ước tính</span><strong>${fmtVnd(loan._lateFee)}</strong></div>
       <div class="meta-chip"><span>Mức rủi ro</span><strong>${escapeHtml(loan._riskLabel)}</strong></div>`;
 
-    const terms = Math.max(1, Number(loan.remaining_terms || loan.total_terms || 3));
+    const terms = Number(loan.remaining_terms ?? loan.total_terms ?? 3);
     const base = parseDateSafe(loan.due_date) || new Date();
     let rows = '';
     for (let i = 0; i < terms; i++) {
-      const d = new Date(base);
-      d.setMonth(d.getMonth() + i);
+      const d = addMonths(base, i, loan.anchor_day);
       rows += `
         <tr>
           <td class="code-cell">Kỳ ${i + 1}</td>
-          <td class="num">${d.toISOString().slice(0, 10)}</td>
+          <td class="num">${isoLocal(d)}</td>
           <td class="num">${fmtVnd(loan.monthly_payment)}</td>
           <td>${renderStatusBadge(i === 0 && loan.is_overdue ? 'red' : 'neutral', i === 0 && loan.is_overdue ? 'Đã quá hạn' : 'Dự kiến')}</td>
         </tr>`;
@@ -1186,12 +1241,10 @@
         toast(`Mã khoản ${payload.id} đã tồn tại.`, 'warning');
         return false;
       }
-      state.rawLoans.unshift({ ...payload, _edited: true });
+      state.rawLoans.unshift({ ...payload, total_terms: payload.remaining_terms, is_overdue: false, _edited: true });
       toast(`Đã thêm khoản ${payload.id} (phiên hiện tại).`, 'success');
     }
-    state.hasSessionEdits = true;
-    state.loans = state.rawLoans.map(enrichLoan);
-    renderAll();
+    commit();
     return true;
   }
 
@@ -1230,12 +1283,15 @@
     document.querySelectorAll('.view-section').forEach((s) => (s.hidden = true));
 
     try {
-      // sample_data.json là nguồn dữ liệu duy nhất; no-store để luôn lấy bản mới nhất
-      const res = await fetch('./sample_data.json', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      if (!Array.isArray(json)) throw new Error('Invalid JSON');
-      state.rawLoans = json;
+      let data = store.get(`bnpl_loans_${state.mode}`, null);
+      if (!data && state.mode === 'personal') data = DEMO;
+      if (!data) {
+        const res = await fetch('./sample_data.json', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        data = await res.json();
+      }
+      if (!Array.isArray(data)) throw new Error('Invalid JSON');
+      state.rawLoans = JSON.parse(JSON.stringify(data));
       state.dataSource = 'json';
     } catch (err) {
       state.dataSource = 'error';
@@ -1243,14 +1299,14 @@
       state.loans = [];
       $('loadingSkeleton').hidden = true;
       $('errorBanner').hidden = false;
-      $('errorMessage').textContent = `Không đọc được sample_data.json (${err.message}).`;
+      $('errorMessage').textContent = `Không đọc được dữ liệu (${err.message}).`;
       setStatusUI();
       refreshIcons();
       return;
     }
 
     state.hasSessionEdits = false;
-    state.loans = state.rawLoans.map(enrichLoan);
+    derive();
     $('loadingSkeleton').hidden = true;
     $(`view-${state.activeView}`).hidden = false;
     renderAll();
@@ -1403,6 +1459,7 @@
       if (action === 'detail') openDetailModal(id);
       if (action === 'edit') openLoanModal(state.loans.find((x) => x.id === id));
       if (action === 'delete') openDeleteModal(id);
+      if (action === 'paid') markPaid(id);
       if (action === 'sim') {
         const loan = state.loans.find((x) => x.id === id);
         if (!loan) return;
@@ -1415,7 +1472,8 @@
         form.principal_amount.value = loan.principal_amount || '';
         form.monthly_payment.value = loan.monthly_payment || '';
         form.monthly_income_vnd.value = loan.monthly_income_vnd || '';
-        form.due_date.value = loan.due_date || '2027-01-15';
+        form.due_date.value = loan.due_date || todayIso();
+        fillExtra(form, loan);
         switchView('simulator');
         $('simCalcOnlyBtn').click();
       }
@@ -1478,7 +1536,8 @@
       form.principal_amount.value = loan.principal_amount || '';
       form.monthly_payment.value = loan.monthly_payment || '';
       form.monthly_income_vnd.value = loan.monthly_income_vnd || '';
-      form.due_date.value = loan.due_date || '2027-01-15';
+      form.due_date.value = loan.due_date || todayIso();
+      fillExtra(form, loan);
       switchView('simulator');
       $('simCalcOnlyBtn').click();
     });
@@ -1490,11 +1549,9 @@
     $('confirmDeleteBtn').addEventListener('click', () => {
       if (!state.deletingLoanId) return;
       state.rawLoans = state.rawLoans.filter((x) => x.id !== state.deletingLoanId);
-      state.hasSessionEdits = true;
-      state.loans = state.rawLoans.map(enrichLoan);
       toast(`Đã xóa khoản ${state.deletingLoanId} khỏi phiên.`, 'info');
       closeDelete();
-      renderAll();
+      commit();
     });
 
     // Close modals on backdrop click or ESC
@@ -1565,11 +1622,27 @@
     });
     $('resetDataBtn').addEventListener('click', () => {
       localStorage.removeItem('bnpl_hide_fallback_banner');
+      localStorage.removeItem(`bnpl_loans_${state.mode}`);
       loadData(true);
     });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    state.mode = store.get('bnpl_mode', 'personal');
+    state.income = store.get('bnpl_income', 10000000);
+    ['loanForm', 'simForm'].forEach((id) => {
+      $(id).monthly_income_vnd.closest('label, div').insertAdjacentHTML('afterend',
+        [['remaining_terms', 'Số kỳ còn lại', 1, 1], ['late_fee_fixed', 'Phí trễ cố định/kỳ (đ)', 0, 1000], ['late_fee_pct', 'Lãi phạt (%/kỳ)', 0, 0.01]]
+          .map(([n, t, min, step]) => `<label style="display:flex;flex-direction:column;gap:4px">${t}<input name="${n}" type="number" min="${min}" step="${step}" required></label>`).join(''));
+      fillExtra($(id), {});
+    });
+    $('loadingSkeleton').insertAdjacentHTML('beforebegin', `<div class="card" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px">
+      <label>Chế độ <select id="modeSelect"><option value="personal">Cá nhân (cộng dồn mọi app)</option><option value="test">Dữ liệu kiểm thử (mỗi dòng một người)</option></select></label>
+      <label id="incomeBox">Thu nhập/tháng (đ) <input id="incomeInput" type="number" min="1" step="100000"></label></div>`);
+    const sync = () => { $('modeSelect').value = state.mode; $('incomeInput').value = state.income; $('incomeBox').hidden = state.mode !== 'personal'; };
+    sync();
+    $('modeSelect').addEventListener('change', (e) => { state.mode = e.target.value; state.page = 1; store.set('bnpl_mode', state.mode); sync(); fillExtra($('simForm'), {}); loadData(false); });
+    $('incomeInput').addEventListener('change', (e) => { state.income = Number(e.target.value); store.set('bnpl_income', state.income); fillExtra($('simForm'), {}); derive(); renderAll(); });
     bindEvents();
     loadData(false);
   });
