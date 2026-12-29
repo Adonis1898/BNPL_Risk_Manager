@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BNPL Risk Manager</title>
+  <title>BNPL</title>
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-  <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)" />
-  <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossorigin />
-  <link href="[https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap](https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap)" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
-  <script src="[https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js](https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js)" defer></script>
-  <script src="[https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js](https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js)" defer></script>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -27,7 +27,7 @@
           <strong>BNPL</strong>
           <span>Quản lý &amp; Cảnh báo</span>
         </div>
-        <button class="icon-btn collapse-btn" id="collapseSidebarBtn" type="button" title="Thu gọn / mở rộng sidebar" aria-label="Thu gọn sidebar">
+        <button class="icon-btn collapse-btn" id="collapseSidebarBtn" title="Thu gọn / mở rộng sidebar" aria-label="Thu gọn sidebar">
           <i data-lucide="panel-left-close"></i>
         </button>
       </div>
@@ -169,7 +169,7 @@
           <div class="error-icon"><i data-lucide="alert-triangle"></i></div>
           <div>
             <strong>Không tải được dữ liệu BNPL</strong>
-            <p id="errorMessage">Vui lòng kiểm tra kết nối hoặc file sample_data.json trên kho mã nguồn.</p>
+            <p id="errorMessage">Vui lòng kiểm tra kết nối hoặc file public/sample_data.json trên kho mã nguồn.</p>
           </div>
           <button class="btn btn-coral" id="retryLoadBtn" type="button">Thử lại</button>
         </div>
@@ -869,9 +869,9 @@
 
   <!-- MODAL: CONFIRM DELETE -->
   <div class="modal-overlay" id="confirmDeleteModal" hidden>
-    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true">
       <div class="modal-header">
-        <h3 id="deleteModalTitle">Xóa khoản nợ?</h3>
+        <h3>Xóa khoản nợ?</h3>
         <button class="icon-btn" id="closeDeleteModal" type="button" aria-label="Đóng">
           <i data-lucide="x"></i>
         </button>
