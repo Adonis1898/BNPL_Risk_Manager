@@ -564,3 +564,53 @@ def simulate_portfolio_late_risk(
         ],
         "loans": loans_result,
     }
+# Thêm vào cuối file api/risk_simulator.py
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def today_vn() -> date:
+    return datetime.now(VN_TZ).date()
+
+
+def evaluate_portfolio_by_customer(
+    loans: list[dict[str, Any]],
+    as_of_date: date | str | None = None,
+) -> dict[str, Any]:
+    """
+    Gộp toàn bộ khoản nợ theo customer_id (fallback về id nếu dữ liệu cũ chưa tách)
+    rồi gọi evaluate_risk_level() với thu nhập của đúng khách hàng đó.
+    Tránh tình trạng tính DTI riêng từng khoản nền tảng.
+    """
+    ref_date = as_of_date if as_of_date is not None else today_vn()
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for loan in loans:
+        cid = str(loan.get("customer_id") or loan.get("id") or "UNKNOWN")
+        grouped[cid].append(loan)
+
+    results: dict[str, dict[str, Any]] = {}
+    counts: dict[str, int] = {
+        "An toàn": 0,
+        "Cảnh báo": 0,
+        "Báo động đỏ": 0,
+        "Dữ liệu không hợp lệ": 0,
+    }
+
+    for cid, items in grouped.items():
+        # Chấp nhận cả monthly_income_vnd (sample_data.json) lẫn monthly_income
+        first = items[0]
+        income = first.get("monthly_income_vnd", first.get("monthly_income"))
+        res = evaluate_risk_level(items, monthly_income=income, as_of_date=ref_date)
+        results[cid] = res
+        label = res.get("risk_level", "Dữ liệu không hợp lệ")
+        counts[label] = counts.get(label, 0) + 1
+
+    return {
+        "as_of_date": ref_date.isoformat() if isinstance(ref_date, date) else str(ref_date),
+        "customer_count": len(grouped),
+        "distribution": counts,
+        "customers": results,
+    }
