@@ -3,7 +3,10 @@
 
   // Màu chữ và đường lưới biểu đồ cho nền tối
   window.addEventListener('DOMContentLoaded', () => {
-    if (window.Chart) { Chart.defaults.color = '#c3c7e0'; Chart.defaults.borderColor = '#282d4f'; }
+    if (window.Chart) {
+      Chart.defaults.color = '#c3c7e0';
+      Chart.defaults.borderColor = '#282d4f';
+    }
   });
 
   const PLATFORM_COLORS = {
@@ -25,10 +28,13 @@
     settings: 'Cài đặt hệ thống',
   };
 
+  const DATA_CANDIDATES = ['./sample_data.json', './sample_data_3.json'];
+
   const state = {
     rawLoans: [],
     loans: [],
-    dataSource: 'loading', // 'api' | 'fallback' | 'error'
+    dataSource: 'loading', // 'json' | 'error'
+    loadedFileName: 'sample_data.json',
     activeView: 'overview',
     chartMetric: 'principal',
     loanTab: 'all',
@@ -71,8 +77,29 @@
 
   function parseDateSafe(str) {
     if (!str) return null;
-    const d = new Date(String(str).includes('T') ? str : `${str}T00:00:00`);
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str).trim());
+    if (m) {
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+    const d = new Date(String(str));
     return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  function formatLocalDate(d) {
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function addMonthsSafe(baseDate, months) {
+    const y = baseDate.getFullYear();
+    const m = baseDate.getMonth() + months;
+    const day = baseDate.getDate();
+    const lastDayOfTargetMonth = new Date(y, m + 1, 0).getDate();
+    return new Date(y, m, Math.min(day, lastDayOfTargetMonth));
   }
 
   function refreshIcons() {
@@ -97,18 +124,34 @@
 
   function animateValue(el, target, isCurrency = false) {
     if (!el) return;
+    if (el._animRafId) {
+      cancelAnimationFrame(el._animRafId);
+      el._animRafId = null;
+    }
     const end = Number(target || 0);
-    const duration = 520;
+    const start = Number.isFinite(el._animCurrent) ? el._animCurrent : 0;
+    if (start === end) {
+      el.textContent = isCurrency ? fmtVnd(end) : String(Math.round(end));
+      el._animCurrent = end;
+      return;
+    }
+    const duration = 480;
     const startTime = performance.now();
     const step = (now) => {
       const p = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
-      const val = end * eased;
+      const val = start + (end - start) * eased;
+      el._animCurrent = val;
       el.textContent = isCurrency ? fmtVnd(val) : String(Math.round(val));
-      if (p < 1) requestAnimationFrame(step);
-      else el.textContent = isCurrency ? fmtVnd(end) : String(Math.round(end));
+      if (p < 1) {
+        el._animRafId = requestAnimationFrame(step);
+      } else {
+        el._animCurrent = end;
+        el._animRafId = null;
+        el.textContent = isCurrency ? fmtVnd(end) : String(Math.round(end));
+      }
     };
-    requestAnimationFrame(step);
+    el._animRafId = requestAnimationFrame(step);
   }
 
   /* ---------- ALGORITHMS (Mirror backend logic for fallback) ---------- */
@@ -126,7 +169,12 @@
   }
 
   function estimateLateFee(item) {
-    if (Number.isFinite(Number(item.estimated_late_fee)) && item.estimated_late_fee !== undefined && item.estimated_late_fee !== null && !item._edited) {
+    if (
+      Number.isFinite(Number(item.estimated_late_fee)) &&
+      item.estimated_late_fee !== undefined &&
+      item.estimated_late_fee !== null &&
+      !item._edited
+    ) {
       return Number(item.estimated_late_fee);
     }
     if (!item.is_overdue) return 0;
@@ -233,7 +281,9 @@
         i = best;
       }
     }
-    get size() { return this.data.length; }
+    get size() {
+      return this.data.length;
+    }
   }
 
   function buildPriorityAlerts(loans) {
@@ -281,7 +331,7 @@
           priority: 1,
           category: 'upcoming',
           badgeLevel: 'yellow',
-          statusLabel: diffDays < 0 ? 'Đến hạn' : diffDays === 0 ? 'Hôm nay' : `Còn ${diffDays} ngày`,
+          statusLabel: diffDays < 0 ? 'Đã qua hạn' : diffDays === 0 ? 'Hôm nay' : `Còn ${diffDays} ngày`,
           riskLabel: l._riskLabel,
           dueTs: l._dueTs,
           monthly: Number(l.monthly_payment || 0),
@@ -408,6 +458,7 @@
       totalPayable: Math.round(payment + totalPenalty),
       breakdown,
       advice,
+      note: '',
     };
   }
 
@@ -418,20 +469,42 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...payload,
-          late_fee_fixed: 30000,
-          late_fee_rate: 0.05,
+          late_fee_fixed: Number(payload.late_fee_fixed ?? 30000),
+          late_fee_rate: Number(payload.late_fee_rate ?? 0.05),
           compound: String(payload.compound) !== 'false',
         }),
       });
       if (!res.ok) throw new Error('API simulate failed');
       const data = await res.json();
-      const local = simulateLocal(payload);
+      const simObj = data.simulation || {};
+      const recomputed = simulateLocal({
+        ...payload,
+        late_fee_fixed: simObj.late_fee_fixed ?? payload.late_fee_fixed ?? 30000,
+        late_fee_rate: simObj.late_fee_rate ?? payload.late_fee_rate ?? 0.05,
+      });
+
+      const apiBreakdown = Array.isArray(simObj.breakdown)
+        ? simObj.breakdown.map((r, idx) => ({
+            period: Number(r.period ?? idx + 1),
+            fee: Math.round(Number(r.fee ?? r.penalty ?? 0)),
+            cumulativePenalty: Math.round(Number(r.cumulative_penalty ?? r.cumulativePenalty ?? 0)),
+            balanceAfter: Math.round(Number(r.balance_after ?? r.balanceAfter ?? recomputed.payment)),
+          }))
+        : null;
+
+      const apiTotal = Number(simObj.total_penalty);
+      const totalPenalty = Number.isFinite(apiTotal) ? Math.round(apiTotal) : recomputed.totalPenalty;
+      const breakdown = apiBreakdown || recomputed.breakdown;
+      const sumMismatch = !apiBreakdown && Math.abs(totalPenalty - recomputed.totalPenalty) > 1;
+
       return {
-        ...local,
+        ...recomputed,
         source: 'api',
-        risk: data.risk || local.risk,
-        totalPenalty: Math.round(Number(data.simulation?.total_penalty ?? local.totalPenalty)),
-        totalPayable: Math.round(local.payment + Number(data.simulation?.total_penalty ?? local.totalPenalty)),
+        risk: data.risk || recomputed.risk,
+        totalPenalty,
+        totalPayable: Math.round(recomputed.payment + totalPenalty),
+        breakdown,
+        note: sumMismatch ? 'Tổng phí phạt lấy theo chính sách từ Flask API; bảng phân rã hiển thị theo công thức tham chiếu.' : '',
       };
     } catch {
       return simulateLocal(payload);
@@ -456,6 +529,23 @@
     }
   }
 
+  function renderFallbackProgressBars(container, rows, valueFormatter) {
+    const maxVal = Math.max(1, ...rows.map((r) => r.value));
+    container.innerHTML = rows
+      .map((r) => {
+        const pct = ((r.value / maxVal) * 100).toFixed(1);
+        return `
+          <div class="prog-row">
+            <div class="prog-meta">
+              <span class="prog-name"><span class="prog-dot" style="background:${r.color}"></span>${escapeHtml(r.label)}</span>
+              <span class="prog-val">${valueFormatter(r)}</span>
+            </div>
+            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${r.color}"></div></div>
+          </div>`;
+      })
+      .join('');
+  }
+
   function setStatusUI() {
     const pill = $('statusPill');
     const txt = $('statusText');
@@ -474,9 +564,9 @@
       sideDot.classList.add('api');
       txt.textContent = 'Dữ liệu JSON';
       sideTitle.textContent = 'Đã tải dữ liệu';
-      sideSub.textContent = 'sample_data.json';
+      sideSub.textContent = state.loadedFileName;
       fallbackBanner.hidden = true;
-      reportSrc.textContent = 'Nguồn dữ liệu: sample_data.json';
+      reportSrc.textContent = `Nguồn dữ liệu: ${state.loadedFileName}`;
     } else {
       dots.classList.add('error');
       sideDot.classList.add('error');
@@ -541,7 +631,7 @@
               padding: 11,
               cornerRadius: 10,
               callbacks: {
-                label: (c) => state.chartMetric === 'count' ? `${c.raw} khoản` : fmtVnd(c.raw),
+                label: (c) => (state.chartMetric === 'count' ? `${c.raw} khoản` : fmtVnd(c.raw)),
               },
             },
           },
@@ -562,19 +652,15 @@
     } else {
       $('platformBarWrap').hidden = true;
       $('platformBarFallback').hidden = false;
-      const maxVal = Math.max(1, ...barValues);
-      $('platformBarFallback').innerHTML = entries.map(([name, v]) => {
-        const val = state.chartMetric === 'count' ? v.count : v.principal;
-        const pct = ((val / maxVal) * 100).toFixed(1);
-        return `
-          <div class="prog-row">
-            <div class="prog-meta">
-              <span class="prog-name"><span class="prog-dot" style="background:${PLATFORM_COLORS[name] || '#5b4fc4'}"></span>${escapeHtml(name)}</span>
-              <span class="prog-val">${state.chartMetric === 'count' ? val + ' khoản' : fmtVnd(val)}</span>
-            </div>
-            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${PLATFORM_COLORS[name] || '#5b4fc4'}"></div></div>
-          </div>`;
-      }).join('');
+      renderFallbackProgressBars(
+        $('platformBarFallback'),
+        entries.map(([name, v]) => ({
+          label: name,
+          value: state.chartMetric === 'count' ? v.count : v.principal,
+          color: PLATFORM_COLORS[name] || '#5b4fc4',
+        })),
+        (r) => (state.chartMetric === 'count' ? `${r.value} khoản` : fmtVnd(r.value))
+      );
     }
 
     // Donut chart
@@ -616,38 +702,52 @@
       });
     }
 
-    $('platformProgressList').innerHTML = entries.map(([name, v]) => {
-      const pct = analytics.totalPrincipal ? (v.principal / analytics.totalPrincipal) * 100 : 0;
-      const color = PLATFORM_COLORS[name] || '#5b4fc4';
-      return `
-        <div class="prog-row">
-          <div class="prog-meta">
-            <span class="prog-name"><span class="prog-dot" style="background:${color}"></span>${escapeHtml(name)}</span>
-            <span class="prog-val">${fmtVnd(v.principal)} <span style="color:#949abd;font-weight:500">(${pct.toFixed(1)}%)</span></span>
-          </div>
-          <div class="prog-track"><div class="prog-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
-        </div>`;
-    }).join('');
+    $('platformProgressList').innerHTML = entries
+      .map(([name, v]) => {
+        const pct = analytics.totalPrincipal ? (v.principal / analytics.totalPrincipal) * 100 : 0;
+        const color = PLATFORM_COLORS[name] || '#5b4fc4';
+        return `
+          <div class="prog-row">
+            <div class="prog-meta">
+              <span class="prog-name"><span class="prog-dot" style="background:${color}"></span>${escapeHtml(name)}</span>
+              <span class="prog-val">${fmtVnd(v.principal)} <span style="color:#949abd;font-weight:500">(${pct.toFixed(1)}%)</span></span>
+            </div>
+            <div class="prog-track"><div class="prog-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
+          </div>`;
+      })
+      .join('');
 
     // Alerts widget (top 5)
-    $('overviewAlertsList').innerHTML = analytics.alerts.slice(0, 5).map(renderAlertItemHtml).join('') ||
+    $('overviewAlertsList').innerHTML =
+      analytics.alerts.slice(0, 5).map(renderAlertItemHtml).join('') ||
       '<div class="empty-state compact-empty"><p>Không có cảnh báo nào cần chú ý.</p></div>';
 
     // Top 5 high principal loans
     const topLoans = mergeSort(analytics.valid, (a, b) => Number(b.principal_amount) - Number(a.principal_amount)).slice(0, 5);
-    $('overviewRecentRows').innerHTML = topLoans.map((l) => `
+    $('overviewRecentRows').innerHTML = topLoans
+      .map(
+        (l) => `
       <tr>
         <td class="code-cell">${escapeHtml(l.id)}</td>
         <td>${renderPlatformPill(l.platform)}</td>
         <td class="num">${fmtVnd(l.principal_amount)}</td>
         <td class="num">${l._dti === null ? '-' : l._dti.toFixed(1) + '%'}</td>
         <td>${renderStatusBadge(l._riskLevel, l._riskLabel)}</td>
-      </tr>`).join('');
+      </tr>`
+      )
+      .join('');
   }
 
   function renderAlertItemHtml(a) {
     const l = a.loan;
-    const iconName = a.category === 'overdue' ? 'alert-octagon' : a.category === 'invalid' ? 'shield-x' : a.category === 'upcoming' ? 'clock' : 'trending-up';
+    const iconName =
+      a.category === 'overdue'
+        ? 'alert-octagon'
+        : a.category === 'invalid'
+          ? 'shield-x'
+          : a.category === 'upcoming'
+            ? 'clock'
+            : 'trending-up';
     return `
       <div class="alert-item ${a.badgeLevel}">
         <div class="alert-left">
@@ -681,11 +781,13 @@
     const status = $('statusFilter').value;
     const risk = $('riskFilter').value;
     const sortBy = $('sortSelect').value;
+    const explicitlyViewingInvalid =
+      state.loanTab === 'invalid' || status === 'invalid' || risk === 'invalid';
 
-    let list = state.loans.filter((l) => {
-      if (!state.showInvalid && !l._isValid) return false;
+    const list = state.loans.filter((l) => {
+      if (!state.showInvalid && !explicitlyViewingInvalid && !l._isValid) return false;
 
-      if (state.loanTab === 'overdue' && !l.is_overdue) return false;
+      if (state.loanTab === 'overdue' && (!l._isValid || !l.is_overdue)) return false;
       if (state.loanTab === 'warning' && (!l._isValid || (l._riskLevel !== 'yellow' && l._riskLevel !== 'red'))) return false;
       if (state.loanTab === 'safe' && l._riskLevel !== 'green') return false;
       if (state.loanTab === 'invalid' && l._isValid) return false;
@@ -715,7 +817,7 @@
     return mergeSort(list, comparators[sortBy] || comparators.principal_desc);
   }
 
-  function setPageSize(value, save = true) {
+  function setPageSize(value, save = true, resetPage = true) {
     const v = ['auto', '10', '20', '50', 'all'].includes(value) ? value : '10';
     if (v === 'all') state.pageSize = Number.MAX_SAFE_INTEGER;
     else if (v === 'auto') state.pageSize = Math.max(5, Math.floor((window.innerHeight - 380) / 66));
@@ -723,9 +825,13 @@
     $('tablePageSize').value = v;
     $('settingPageSize').value = v;
     if (save) {
-      try { localStorage.setItem('bnpl_page_size', v); } catch { /* bỏ qua */ }
+      try {
+        localStorage.setItem('bnpl_page_size', v);
+      } catch {
+        /* bỏ qua */
+      }
     }
-    state.page = 1;
+    if (resetPage) state.page = 1;
     if (state.activeView === 'loans') {
       renderLoansTable();
       refreshIcons();
@@ -753,7 +859,9 @@
     }
 
     empty.hidden = true;
-    tbody.innerHTML = pageItems.map((l) => `
+    tbody.innerHTML = pageItems
+      .map(
+        (l) => `
       <tr>
         <td class="code-cell">${escapeHtml(l.id)}</td>
         <td class="name-cell">${escapeHtml(l.item_name || 'Khoản BNPL')}</td>
@@ -771,7 +879,9 @@
             <button class="row-btn danger" data-action="delete" data-id="${escapeHtml(l.id)}" title="Xóa"><i data-lucide="trash-2"></i></button>
           </div>
         </td>
-      </tr>`).join('');
+      </tr>`
+      )
+      .join('');
 
     $('tableCountInfo').textContent = `Hiển thị ${start + 1}–${Math.min(start + pageItems.length, total)} trên tổng ${total} khoản nợ`;
 
@@ -790,11 +900,12 @@
 
   function renderPlatforms(analytics) {
     const entries = Object.entries(analytics.byPlatform).sort((a, b) => b[1].principal - a[1].principal);
-    $('platformsGrid').innerHTML = entries.map(([name, v]) => {
-      const share = analytics.totalPrincipal ? ((v.principal / analytics.totalPrincipal) * 100).toFixed(1) : '0.0';
-      const avgDti = v.dtiCount ? (v.dtiSum / v.dtiCount).toFixed(1) : '0.0';
-      const color = PLATFORM_COLORS[name] || '#5b4fc4';
-      return `
+    $('platformsGrid').innerHTML = entries
+      .map(([name, v]) => {
+        const share = analytics.totalPrincipal ? ((v.principal / analytics.totalPrincipal) * 100).toFixed(1) : '0.0';
+        const avgDti = v.dtiCount ? (v.dtiSum / v.dtiCount).toFixed(1) : '0.0';
+        const color = PLATFORM_COLORS[name] || '#5b4fc4';
+        return `
         <button class="platform-card" type="button" data-filter-platform="${escapeHtml(name)}">
           <div class="platform-card-head">
             <span class="platform-card-icon" style="background:${color}">${escapeHtml(name[0])}</span>
@@ -809,9 +920,12 @@
             <div>Lọc bảng<b style="color:#5b4fc4">Mở →</b></div>
           </div>
         </button>`;
-    }).join('');
+      })
+      .join('');
 
+    const chartBox = $('platformsCompareChart').parentElement;
     if (typeof Chart !== 'undefined') {
+      chartBox.hidden = false;
       $('platformsCompareFallback').hidden = true;
       renderChartDestroy('platformsCompare');
       state.charts.platformsCompare = new Chart($('platformsCompareChart').getContext('2d'), {
@@ -824,12 +938,14 @@
               data: entries.map(([, v]) => Number((v.principal / 1_000_000).toFixed(2))),
               backgroundColor: '#5b4fc4',
               borderRadius: 8,
+              yAxisID: 'y',
             },
             {
-              label: 'Khoản quá hạn (×10 để dễ nhìn)',
-              data: entries.map(([, v]) => v.overdue * 10),
+              label: 'Số khoản quá hạn',
+              data: entries.map(([, v]) => v.overdue),
               backgroundColor: '#ec4899',
               borderRadius: 8,
+              yAxisID: 'y1',
             },
           ],
         },
@@ -840,16 +956,43 @@
             tooltip: {
               backgroundColor: '#ec4899',
               callbacks: {
-                label: (c) => c.datasetIndex === 0 ? `${c.raw} triệu đ` : `${c.raw / 10} khoản quá hạn`,
+                label: (c) => (c.datasetIndex === 0 ? `${c.raw} triệu đ` : `${c.raw} khoản quá hạn`),
               },
             },
           },
           scales: {
             x: { grid: { display: false } },
-            y: { beginAtZero: true, grid: { color: '#282d4f' } },
+            y: {
+              type: 'linear',
+              position: 'left',
+              beginAtZero: true,
+              grid: { color: '#282d4f' },
+              title: { display: true, text: 'Dư nợ (triệu VNĐ)' },
+            },
+            y1: {
+              type: 'linear',
+              position: 'right',
+              beginAtZero: true,
+              grid: { drawOnChartArea: false },
+              ticks: { stepSize: 1, precision: 0 },
+              title: { display: true, text: 'Số khoản quá hạn' },
+            },
           },
         },
       });
+    } else {
+      chartBox.hidden = true;
+      $('platformsCompareFallback').hidden = false;
+      renderFallbackProgressBars(
+        $('platformsCompareFallback'),
+        entries.map(([name, v]) => ({
+          label: name,
+          value: v.principal,
+          overdue: v.overdue,
+          color: PLATFORM_COLORS[name] || '#5b4fc4',
+        })),
+        (r) => `${fmtVnd(r.value)} • ${r.overdue} quá hạn`
+      );
     }
   }
 
@@ -865,11 +1008,13 @@
       <span class="badge neutral">DTI cao: ${dtiCount}</span>
       <span class="badge purple">Dữ liệu bất thường: ${invalidCount}</span>`;
 
-    const list = state.alertFilter === 'all'
-      ? analytics.alerts
-      : analytics.alerts.filter((a) => a.category === state.alertFilter);
+    const list =
+      state.alertFilter === 'all'
+        ? analytics.alerts
+        : analytics.alerts.filter((a) => a.category === state.alertFilter);
 
-    $('alertsFullList').innerHTML = list.map(renderAlertItemHtml).join('') ||
+    $('alertsFullList').innerHTML =
+      list.map(renderAlertItemHtml).join('') ||
       '<div class="empty-state compact-empty"><h4>Không có cảnh báo ở nhóm này</h4><p>Tình hình thanh toán đang ổn định.</p></div>';
   }
 
@@ -900,6 +1045,9 @@
         <div class="kpi-foot">Cộng dồn từ ${analytics.overdue.length} khoản quá hạn</div>
       </article>`;
 
+    const cats = Object.entries(analytics.byCategory).sort((a, b) => b[1].principal - a[1].principal);
+    const catBox = $('categoryBarChart').parentElement;
+
     if (typeof Chart !== 'undefined') {
       renderChartDestroy('riskDist');
       state.charts.riskDist = new Chart($('riskDistributionChart').getContext('2d'), {
@@ -923,7 +1071,7 @@
         },
       });
 
-      const cats = Object.entries(analytics.byCategory).sort((a, b) => b[1].principal - a[1].principal);
+      catBox.hidden = false;
       $('categoryBarFallback').hidden = true;
       renderChartDestroy('catBar');
       state.charts.catBar = new Chart($('categoryBarChart').getContext('2d'), {
@@ -952,6 +1100,19 @@
           },
         },
       });
+    } else {
+      catBox.hidden = true;
+      $('categoryBarFallback').hidden = false;
+      renderFallbackProgressBars(
+        $('categoryBarFallback'),
+        cats.map(([name, v]) => ({
+          label: name,
+          value: v.principal,
+          count: v.count,
+          color: '#ec4899',
+        })),
+        (r) => `${fmtVnd(r.value)} (${r.count} khoản)`
+      );
     }
 
     const topDti = mergeSort(
@@ -959,7 +1120,9 @@
       (a, b) => b._dti - a._dti
     ).slice(0, 8);
 
-    $('topRiskRows').innerHTML = topDti.map((l) => `
+    $('topRiskRows').innerHTML = topDti
+      .map(
+        (l) => `
       <tr>
         <td class="code-cell">${escapeHtml(l.id)}</td>
         <td class="name-cell">${escapeHtml(l.item_name)}</td>
@@ -969,7 +1132,9 @@
         <td class="num">${l._dti.toFixed(1)}%</td>
         <td class="num">${fmtVnd(l._lateFee)}</td>
         <td>${renderStatusBadge(l._riskLevel, l._riskLabel)}</td>
-      </tr>`).join('');
+      </tr>`
+      )
+      .join('');
   }
 
   function renderReports(analytics) {
@@ -977,26 +1142,34 @@
       <div class="meta-chip"><span>Tổng khoản ghi nhận</span><strong>${state.loans.length}</strong></div>
       <div class="meta-chip"><span>Khoản hợp lệ / Lỗi</span><strong>${analytics.valid.length} / ${analytics.invalid.length}</strong></div>
       <div class="meta-chip"><span>Tổng dư nợ hợp lệ</span><strong>${fmtVnd(analytics.totalPrincipal)}</strong></div>
-      <div class="meta-chip"><span>Tổng trả/tháng &amp; Phí phạt</span><strong>${fmtVnd(analytics.totalMonthly)}</strong></div>`;
+      <div class="meta-chip"><span>Tổng trả/tháng &amp; Phí phạt</span><strong>${fmtVnd(analytics.totalMonthly)}</strong><span style="margin-top:4px;display:block;color:#fda4af">Phí phạt ước tính: ${fmtVnd(analytics.totalLateFee)}</span></div>`;
 
     const platEntries = Object.entries(analytics.byPlatform).sort((a, b) => b[1].principal - a[1].principal);
-    $('reportPlatformRows').innerHTML = platEntries.map(([name, v]) => `
+    $('reportPlatformRows').innerHTML = platEntries
+      .map(
+        ([name, v]) => `
       <tr>
         <td>${renderPlatformPill(name)}</td>
         <td class="num">${v.count}</td>
         <td class="num">${v.overdue}</td>
         <td class="num">${fmtVnd(v.principal)}</td>
         <td class="num">${analytics.totalPrincipal ? ((v.principal / analytics.totalPrincipal) * 100).toFixed(1) : '0.0'}%</td>
-      </tr>`).join('');
+      </tr>`
+      )
+      .join('');
 
     const catEntries = Object.entries(analytics.byCategory).sort((a, b) => b[1].principal - a[1].principal);
-    $('reportCategoryRows').innerHTML = catEntries.map(([name, v]) => `
+    $('reportCategoryRows').innerHTML = catEntries
+      .map(
+        ([name, v]) => `
       <tr>
         <td style="font-weight:600">${escapeHtml(name)}</td>
         <td class="num">${v.count}</td>
         <td class="num">${fmtVnd(v.principal)}</td>
         <td class="num">${analytics.totalPrincipal ? ((v.principal / analytics.totalPrincipal) * 100).toFixed(1) : '0.0'}%</td>
-      </tr>`).join('');
+      </tr>`
+      )
+      .join('');
   }
 
   function renderNotifications(analytics) {
@@ -1011,7 +1184,8 @@
       badge.hidden = true;
     }
 
-    $('notifList').innerHTML = analytics.alerts.slice(0, 6).map(renderAlertItemHtml).join('') ||
+    $('notifList').innerHTML =
+      analytics.alerts.slice(0, 6).map(renderAlertItemHtml).join('') ||
       '<div class="empty-state compact-empty"><p>Không có thông báo mới.</p></div>';
   }
 
@@ -1045,19 +1219,28 @@
 
   /* ---------- SIMULATOR RESULT UI ---------- */
   function renderSimResult(container, sim, item) {
-    const breakdownRows = sim.breakdown.map((r) => `
+    const breakdownRows = sim.breakdown
+      .map(
+        (r) => `
       <tr>
         <td class="code-cell">Kỳ ${r.period}</td>
         <td class="num">${fmtVnd(r.fee)}</td>
         <td class="num">${fmtVnd(r.cumulativePenalty)}</td>
         <td class="num">${fmtVnd(r.balanceAfter)}</td>
-      </tr>`).join('');
+      </tr>`
+      )
+      .join('');
+
+    const sourceText =
+      sim.source === 'api'
+        ? 'Tính trực tiếp từ Flask /api/simulate'
+        : 'Ước tính dự phòng trình duyệt (công thức cơ bản 30.000đ + 5%/kỳ)';
 
     container.innerHTML = `
       <div class="card-header" style="margin-bottom:10px">
         <div>
           <h3>Kết quả mô phỏng — ${escapeHtml(item.id || 'Khoản mới')}</h3>
-          <p>${sim.source === 'api' ? 'Tính trực tiếp từ Flask /api/simulate' : 'Ước tính dự phòng trình duyệt (công thức cơ bản 30.000đ + 5%/kỳ)'}</p>
+          <p>${escapeHtml(sourceText)}</p>
         </div>
         ${renderStatusBadge(sim.risk.level, `${sim.risk.label}${sim.risk.dti_percent !== null ? ' • ' + sim.risk.dti_percent + '%' : ''}`)}
       </div>
@@ -1072,29 +1255,50 @@
           <tbody>${breakdownRows}</tbody>
         </table>
       </div>
-      <div class="sim-advice-box"><strong>Khuyến nghị:</strong> ${escapeHtml(sim.advice)}</div>`;
+      <div class="sim-advice-box">
+        <strong>Khuyến nghị:</strong> ${escapeHtml(sim.advice)}
+        ${sim.note ? `<div style="margin-top:6px;opacity:0.85">${escapeHtml(sim.note)}</div>` : ''}
+      </div>`;
     container.hidden = false;
   }
 
-  function readFormPayload(form) {
+  function readFormPayload(form, { includeDefaults = false } = {}) {
     const fd = new FormData(form);
-    return {
+    const principal = Number(fd.get('principal_amount'));
+    const payment = Number(fd.get('monthly_payment'));
+    const base = {
       id: String(fd.get('id') || '').trim(),
       item_name: String(fd.get('item_name') || '').trim(),
       platform: String(fd.get('platform') || 'SPayLater'),
       category: String(fd.get('category') || 'Khác').trim() || 'Khác',
-      principal_amount: Number(fd.get('principal_amount')),
-      monthly_payment: Number(fd.get('monthly_payment')),
+      principal_amount: principal,
+      monthly_payment: payment,
       monthly_income_vnd: Number(fd.get('monthly_income_vnd')),
       due_date: String(fd.get('due_date') || '2027-01-15'),
       periods: Number(fd.get('periods') || 3),
       compound: String(fd.get('compound') || 'true'),
-      remaining_terms: 3,
-      late_fee_fixed: 30000,
+    };
+    if (!includeDefaults) return base;
+
+    const estimatedTerms =
+      Number.isFinite(principal) && Number.isFinite(payment) && principal > 0 && payment > 0
+        ? Math.max(1, Math.round(principal / payment))
+        : 3;
+
+    return {
+      ...base,
+      total_terms: Math.max(estimatedTerms, 6),
+      remaining_terms: estimatedTerms,
+      late_fee_fixed: 0,
       late_fee_rate: 0.05,
       is_overdue: false,
       overdue_periods: 0,
     };
+    function stripTransientFields(payload) {
+    const clean = { ...payload };
+    delete clean.periods;
+    delete clean.compound;
+    return clean;
   }
 
   /* ---------- MODALS ---------- */
@@ -1143,17 +1347,18 @@
       <div class="meta-chip"><span>Mức rủi ro</span><strong>${escapeHtml(loan._riskLabel)}</strong></div>`;
 
     const terms = Math.max(1, Number(loan.remaining_terms || loan.total_terms || 3));
+    const overdueCount = loan.is_overdue ? Math.max(1, Number(loan.overdue_periods || 1)) : 0;
     const base = parseDateSafe(loan.due_date) || new Date();
     let rows = '';
     for (let i = 0; i < terms; i++) {
-      const d = new Date(base);
-      d.setMonth(d.getMonth() + i);
+      const d = addMonthsSafe(base, i);
+      const isPeriodOverdue = loan.is_overdue && i < overdueCount;
       rows += `
         <tr>
           <td class="code-cell">Kỳ ${i + 1}</td>
-          <td class="num">${d.toISOString().slice(0, 10)}</td>
+          <td class="num">${formatLocalDate(d)}</td>
           <td class="num">${fmtVnd(loan.monthly_payment)}</td>
-          <td>${renderStatusBadge(i === 0 && loan.is_overdue ? 'red' : 'neutral', i === 0 && loan.is_overdue ? 'Đã quá hạn' : 'Dự kiến')}</td>
+          <td>${renderStatusBadge(isPeriodOverdue ? 'red' : 'neutral', isPeriodOverdue ? 'Đã quá hạn' : 'Dự kiến')}</td>
         </tr>`;
     }
     $('scheduleModalBody').innerHTML = `
@@ -1171,22 +1376,45 @@
     $('confirmDeleteModal').hidden = false;
   }
 
+  function loadLoanToSimulator(loan) {
+    if (!loan) return;
+    $('notifPopover').hidden = true;
+    const form = $('simForm');
+    form.id.value = loan.id;
+    form.item_name.value = loan.item_name || '';
+    form.platform.value = loan.platform || 'SPayLater';
+    form.category.value = loan.category || 'Điện tử';
+    form.principal_amount.value = loan.principal_amount ?? '';
+    form.monthly_payment.value = loan.monthly_payment ?? '';
+    form.monthly_income_vnd.value = loan.monthly_income_vnd ?? '';
+    form.due_date.value = loan.due_date || '2027-01-15';
+    form.periods.value = Math.min(3, Math.max(1, Number(loan.overdue_periods || 3)));
+    switchView('simulator');
+
+    if (!loan._isValid) {
+      toast('Khoản này có dữ liệu lỗi — hãy sửa các số liệu thành số dương trước khi tính mô phỏng.', 'warning');
+      return;
+    }
+    $('simCalcOnlyBtn').click();
+  }
+
   function upsertLoan(payload, isEdit) {
     if (!payload.id || !payload.item_name) {
       toast('Vui lòng nhập đầy đủ mã khoản nợ và tên món đồ.', 'warning');
       return false;
     }
+    const loanFields = stripTransientFields(payload);
     if (isEdit) {
       const idx = state.rawLoans.findIndex((x) => x.id === state.editingLoanId);
       if (idx === -1) return false;
-      state.rawLoans[idx] = { ...state.rawLoans[idx], ...payload, _edited: true };
+      state.rawLoans[idx] = { ...state.rawLoans[idx], ...loanFields, _edited: true };
       toast(`Đã cập nhật khoản ${payload.id} (phiên hiện tại).`, 'success');
     } else {
       if (state.rawLoans.some((x) => x.id.toLowerCase() === payload.id.toLowerCase())) {
         toast(`Mã khoản ${payload.id} đã tồn tại.`, 'warning');
         return false;
       }
-      state.rawLoans.unshift({ ...payload, _edited: true });
+      state.rawLoans.unshift({ ...loanFields, _edited: true });
       toast(`Đã thêm khoản ${payload.id} (phiên hiện tại).`, 'success');
     }
     state.hasSessionEdits = true;
@@ -1196,28 +1424,45 @@
   }
 
   /* ---------- EXPORT HELPERS ---------- */
-  function exportCsv() {
-    const header = ['Ma', 'Ten mon do', 'Nen tang', 'Nhom SP', 'Du no goc', 'Tra moi thang', 'Thu nhap thang', 'Ngay den han', 'Trang thai', 'DTI (%)', 'Muc rui ro', 'Phi phat uoc tinh'];
-    const rows = state.loans.map((l) => [
-      l.id, l.item_name, l.platform, l.category,
-      l.principal_amount, l.monthly_payment, l.monthly_income_vnd, l.due_date,
-      l._statusText, l._dti === null ? '' : l._dti.toFixed(1), l._riskLabel, l._lateFee,
-    ].map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','));
+  function exportCsv(useFiltered = false) {
+    const list = useFiltered ? getFilteredLoans() : state.loans;
+    if (!list.length) {
+      toast('Không có khoản nợ nào để xuất CSV.', 'warning');
+      return;
+    }
+    const header = [
+      'Ma', 'Ten mon do', 'Nen tang', 'Nhom SP', 'Du no goc', 'Tra moi thang',
+      'Thu nhap thang', 'Ngay den han', 'Trang thai', 'DTI (%)', 'Muc rui ro', 'Phi phat uoc tinh',
+    ];
+    const rows = list.map((l) =>
+      [
+        l.id, l.item_name, l.platform, l.category,
+        l.principal_amount, l.monthly_payment, l.monthly_income_vnd, l.due_date,
+        l._statusText, l._dti === null ? '' : l._dti.toFixed(1), l._riskLabel, l._lateFee,
+      ]
+        .map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`)
+        .join(',')
+    );
     const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `bnpl_risk_report_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `bnpl_risk_report_${formatLocalDate(new Date())}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
-    toast('Đã tải xuống file CSV.', 'success');
+    toast(`Đã tải xuống file CSV (${list.length} khoản).`, 'success');
   }
 
   function exportJson() {
-    const blob = new Blob([JSON.stringify(state.rawLoans, null, 2)], { type: 'application/json' });
+    const cleanData = state.rawLoans.map((item) => {
+      const copy = { ...item };
+      delete copy._edited;
+      return copy;
+    });
+    const blob = new Blob([JSON.stringify(cleanData, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `bnpl_data_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `bnpl_data_${formatLocalDate(new Date())}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
     toast('Đã tải xuống file JSON.', 'success');
@@ -1229,26 +1474,39 @@
     $('errorBanner').hidden = true;
     document.querySelectorAll('.view-section').forEach((s) => (s.hidden = true));
 
-    try {
-      // sample_data.json là nguồn dữ liệu duy nhất; no-store để luôn lấy bản mới nhất
-      const res = await fetch('./sample_data.json', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      if (!Array.isArray(json)) throw new Error('Invalid JSON');
-      state.rawLoans = json;
-      state.dataSource = 'json';
-    } catch (err) {
+    let loaded = null;
+    let loadedName = '';
+    let lastErr = null;
+
+    for (const candidate of DATA_CANDIDATES) {
+      try {
+        const res = await fetch(candidate, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (!Array.isArray(json)) throw new Error('Invalid JSON');
+        loaded = json;
+        loadedName = candidate.replace(/^\.\//, '');
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    if (!loaded) {
       state.dataSource = 'error';
       state.rawLoans = [];
       state.loans = [];
       $('loadingSkeleton').hidden = true;
       $('errorBanner').hidden = false;
-      $('errorMessage').textContent = `Không đọc được sample_data.json (${err.message}).`;
+      $('errorMessage').textContent = `Không đọc được sample_data.json (${lastErr?.message || 'Lỗi tải tệp'}).`;
       setStatusUI();
       refreshIcons();
       return;
     }
 
+    state.rawLoans = loaded;
+    state.loadedFileName = loadedName;
+    state.dataSource = 'json';
     state.hasSessionEdits = false;
     state.loans = state.rawLoans.map(enrichLoan);
     $('loadingSkeleton').hidden = true;
@@ -1276,7 +1534,10 @@
     $('globalSearch').addEventListener('input', (e) => {
       $('tableSearch').value = e.target.value;
       state.page = 1;
-      if (state.activeView === 'loans') renderLoansTable();
+      if (state.activeView === 'loans') {
+        renderLoansTable();
+        refreshIcons();
+      }
     });
     $('globalSearch').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && state.activeView !== 'loans') switchView('loans');
@@ -1287,8 +1548,14 @@
       $(otherId).hidden = true;
       $(panelId).hidden = !$(panelId).hidden;
     };
-    $('notifBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePopover('notifPopover', 'accountMenu'); });
-    $('accountBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePopover('accountMenu', 'notifPopover'); });
+    $('notifBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePopover('notifPopover', 'accountMenu');
+    });
+    $('accountBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePopover('accountMenu', 'notifPopover');
+    });
     document.addEventListener('click', (e) => {
       if (!e.target.closest('.popover-anchor')) {
         $('notifPopover').hidden = true;
@@ -1296,13 +1563,26 @@
       }
     });
 
-    $('notifViewAllBtn').addEventListener('click', () => { $('notifPopover').hidden = true; switchView('alerts'); });
-    $('menuRefreshBtn').addEventListener('click', () => { $('accountMenu').hidden = true; loadData(true); });
-    $('menuSettingsBtn').addEventListener('click', () => { $('accountMenu').hidden = true; switchView('settings'); });
+    $('notifViewAllBtn').addEventListener('click', () => {
+      $('notifPopover').hidden = true;
+      switchView('alerts');
+    });
+    $('menuRefreshBtn').addEventListener('click', () => {
+      $('accountMenu').hidden = true;
+      loadData(true);
+    });
+    $('menuSettingsBtn').addEventListener('click', () => {
+      $('accountMenu').hidden = true;
+      switchView('settings');
+    });
 
     $('dismissFallbackBtn').addEventListener('click', () => {
       $('fallbackBanner').hidden = true;
-      localStorage.setItem('bnpl_hide_fallback_banner', '1');
+      try {
+        localStorage.setItem('bnpl_hide_fallback_banner', '1');
+      } catch {
+        /* bỏ qua */
+      }
     });
     $('retryLoadBtn').addEventListener('click', () => loadData(true));
 
@@ -1321,6 +1601,7 @@
         btn.classList.add('active');
         state.chartMetric = btn.dataset.metric;
         renderOverview(computeAnalytics());
+        refreshIcons();
       });
     });
 
@@ -1334,6 +1615,10 @@
         renderLoansTable();
         refreshIcons();
       });
+    });
+
+    $('tableSearch').addEventListener('input', (e) => {
+      $('globalSearch').value = e.target.value;
     });
 
     ['tableSearch', 'platformFilter', 'statusFilter', 'riskFilter', 'sortSelect'].forEach((id) => {
@@ -1403,29 +1688,14 @@
       if (action === 'detail') openDetailModal(id);
       if (action === 'edit') openLoanModal(state.loans.find((x) => x.id === id));
       if (action === 'delete') openDeleteModal(id);
-      if (action === 'sim') {
-        const loan = state.loans.find((x) => x.id === id);
-        if (!loan) return;
-        $('notifPopover').hidden = true;
-        const form = $('simForm');
-        form.id.value = loan.id;
-        form.item_name.value = loan.item_name || '';
-        form.platform.value = loan.platform || 'SPayLater';
-        form.category.value = loan.category || 'Điện tử';
-        form.principal_amount.value = loan.principal_amount || '';
-        form.monthly_payment.value = loan.monthly_payment || '';
-        form.monthly_income_vnd.value = loan.monthly_income_vnd || '';
-        form.due_date.value = loan.due_date || '2027-01-15';
-        switchView('simulator');
-        $('simCalcOnlyBtn').click();
-      }
+      if (action === 'sim') loadLoanToSimulator(state.loans.find((x) => x.id === id));
     });
 
     // Simulator view form
     $('simCalcOnlyBtn').addEventListener('click', async () => {
       const form = $('simForm');
       if (!form.reportValidity()) return;
-      const payload = readFormPayload(form);
+      const payload = readFormPayload(form, { includeDefaults: false });
       const sim = await runSimulation(payload);
       renderSimResult($('simResultPanel'), sim, payload);
       refreshIcons();
@@ -1433,7 +1703,7 @@
 
     $('simForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const payload = readFormPayload(e.target);
+      const payload = readFormPayload(e.target, { includeDefaults: true });
       if (upsertLoan(payload, false)) {
         const sim = await runSimulation(payload);
         renderSimResult($('simResultPanel'), sim, payload);
@@ -1442,49 +1712,44 @@
     });
 
     // Add/Edit modal
-    const closeLoan = () => { $('loanModal').hidden = true; };
+    const closeLoan = () => {
+      $('loanModal').hidden = true;
+    };
     $('closeLoanModal').addEventListener('click', closeLoan);
     $('cancelLoanModal').addEventListener('click', closeLoan);
     $('modalSimBtn').addEventListener('click', async () => {
       const form = $('loanForm');
       if (!form.reportValidity()) return;
-      const payload = readFormPayload(form);
+      const payload = readFormPayload(form, { includeDefaults: false });
       const sim = await runSimulation(payload);
       renderSimResult($('modalSimPreview'), sim, payload);
       refreshIcons();
     });
-    $('loanForm').addEventListener('submit', async (e) => {
+    $('loanForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      const payload = readFormPayload(e.target);
-      const ok = upsertLoan(payload, Boolean(state.editingLoanId));
-      if (ok) closeLoan();
+      const isEdit = Boolean(state.editingLoanId);
+      const payload = readFormPayload(e.target, { includeDefaults: !isEdit });
+      if (upsertLoan(payload, isEdit)) closeLoan();
     });
 
     // Detail modal
-    const closeDetail = () => { $('scheduleModal').hidden = true; };
+    const closeDetail = () => {
+      $('scheduleModal').hidden = true;
+    };
     $('closeScheduleModal').addEventListener('click', closeDetail);
     $('doneScheduleModal').addEventListener('click', closeDetail);
     $('scheduleSimBtn').addEventListener('click', () => {
       const id = state.detailLoanId;
       closeDetail();
       if (!id) return;
-      const loan = state.loans.find((x) => x.id === id);
-      if (!loan) return;
-      const form = $('simForm');
-      form.id.value = loan.id;
-      form.item_name.value = loan.item_name || '';
-      form.platform.value = loan.platform || 'SPayLater';
-      form.category.value = loan.category || 'Điện tử';
-      form.principal_amount.value = loan.principal_amount || '';
-      form.monthly_payment.value = loan.monthly_payment || '';
-      form.monthly_income_vnd.value = loan.monthly_income_vnd || '';
-      form.due_date.value = loan.due_date || '2027-01-15';
-      switchView('simulator');
-      $('simCalcOnlyBtn').click();
+      loadLoanToSimulator(state.loans.find((x) => x.id === id));
     });
 
     // Delete modal
-    const closeDelete = () => { $('confirmDeleteModal').hidden = true; state.deletingLoanId = null; };
+    const closeDelete = () => {
+      $('confirmDeleteModal').hidden = true;
+      state.deletingLoanId = null;
+    };
     $('closeDeleteModal').addEventListener('click', closeDelete);
     $('cancelDeleteBtn').addEventListener('click', closeDelete);
     $('confirmDeleteBtn').addEventListener('click', () => {
@@ -1499,7 +1764,9 @@
 
     // Close modals on backdrop click or ESC
     ['loanModal', 'scheduleModal', 'confirmDeleteModal'].forEach((id) => {
-      $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).hidden = true; });
+      $(id).addEventListener('click', (e) => {
+        if (e.target === $(id)) $(id).hidden = true;
+      });
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -1512,8 +1779,8 @@
     });
 
     // Exports & Print
-    $('exportCsvBtn').addEventListener('click', exportCsv);
-    $('reportExportCsvBtn').addEventListener('click', exportCsv);
+    $('exportCsvBtn').addEventListener('click', () => exportCsv(true));
+    $('reportExportCsvBtn').addEventListener('click', () => exportCsv(false));
     $('reportExportJsonBtn').addEventListener('click', exportJson);
     $('printReportBtn').addEventListener('click', () => window.print());
 
@@ -1528,25 +1795,36 @@
       document.body.classList.toggle('compact-table', state.compactMode);
     });
     $('settingPageSize').addEventListener('change', (e) => {
-      setPageSize(e.target.value);
+      setPageSize(e.target.value, true, true);
     });
-    $('tablePageSize').addEventListener('change', (e) => setPageSize(e.target.value));
+    $('tablePageSize').addEventListener('change', (e) => setPageSize(e.target.value, true, true));
+
     let saved = null;
-    try { saved = localStorage.getItem('bnpl_page_size'); } catch { /* bỏ qua */ }
-    setPageSize(saved || '10', false);
+    try {
+      saved = localStorage.getItem('bnpl_page_size');
+    } catch {
+      /* bỏ qua */
+    }
+    setPageSize(saved || '10', false, true);
+
     window.addEventListener('resize', () => {
-      if ($('tablePageSize').value === 'auto') setPageSize('auto', false);
+      if ($('tablePageSize').value === 'auto') setPageSize('auto', false, false);
     });
+
     // Phím ← → để lật trang khi đang ở bảng khoản nợ
     document.addEventListener('keydown', (e) => {
       if (state.activeView !== 'loans' || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.target.closest('input, select, textarea') || document.querySelector('.modal-overlay:not([hidden])')) return;
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
       if (!step) return;
-      state.page = Math.max(1, state.page + step);
+      const totalPages = Math.max(1, Math.ceil(getFilteredLoans().length / state.pageSize));
+      const nextPage = Math.min(totalPages, Math.max(1, state.page + step));
+      if (nextPage === state.page) return;
+      state.page = nextPage;
       renderLoansTable();
       refreshIcons();
     });
+
     $('checkApiBtn').addEventListener('click', async () => {
       const box = $('apiCheckResult');
       box.hidden = false;
@@ -1563,8 +1841,13 @@
         box.textContent = `API chưa sẵn sàng (${err.message}). Giao diện đang tự động chạy chế độ dự phòng.`;
       }
     });
+
     $('resetDataBtn').addEventListener('click', () => {
-      localStorage.removeItem('bnpl_hide_fallback_banner');
+      try {
+        localStorage.removeItem('bnpl_hide_fallback_banner');
+      } catch {
+        /* bỏ qua */
+      }
       loadData(true);
     });
   }
@@ -1583,3 +1866,4 @@ document.addEventListener('pointermove', (e) => {
   card.style.setProperty('--mx', `${e.clientX - r.left}px`);
   card.style.setProperty('--my', `${e.clientY - r.top}px`);
 });
+  }
