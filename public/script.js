@@ -74,7 +74,32 @@
     const total = rows.filter((r) => !isPaid(r) && Number(r.monthly_payment) > 0 && Number(r.principal_amount) > 0)
       .reduce((s, r) => s + Number(r.monthly_payment), 0);
     state.loans = rows.map((r) => enrichLoan(r, personal && state.income > 0 ? (total / state.income) * 100 : null));
+    analyzeWithPython();
   }
+  // Gọi module Python (Heap, Merge Sort, Dictionary); lỗi thì dùng bản JavaScript dự phòng
+  let analyzeSeq = 0;
+  async function analyzeWithPython() {
+    const seq = ++analyzeSeq;
+    state.py = null;
+    let result = null;
+    try {
+      const loans = state.loans.filter((l) => l._isValid && !isPaid(l)).map((l) => ({
+        ...Object.fromEntries(Object.entries(l).filter(([k]) => !k.startsWith('_'))),
+        remaining_terms: Number(l.remaining_terms ?? 1),
+      }));
+      const res = await fetch('/api/analyze', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ loans, as_of_date: todayIso() }),
+      });
+      if (res.ok) result = await res.json();
+    } catch { /* dự phòng */ }
+    if (seq !== analyzeSeq) return;
+    state.py = result;
+    $('engineInfo').textContent = result ? 'Thuật toán: Python (Flask)' : 'Thuật toán: JavaScript dự phòng';
+    renderAll();
+  }
+  const rankMap = (ids) => new Map(ids.map((id, i) => [id, i]));
+
   function commit() {
     store.set(`bnpl_loans_${state.mode}`, state.rawLoans);
     state.hasSessionEdits = true;
@@ -352,6 +377,10 @@
 
     const sorted = [];
     while (heap.size > 0) sorted.push(heap.pop());
+    if (state.py) {
+      const rank = rankMap(state.py.heap_order);
+      sorted.sort((a, b) => a.priority - b.priority || (rank.get(a.loan.id) ?? 1e9) - (rank.get(b.loan.id) ?? 1e9));
+    }
     return sorted;
   }
 
@@ -378,6 +407,14 @@
       byCategory[c].principal += Number(l.principal_amount || 0);
       byCategory[c].count += 1;
     });
+
+    if (state.py) {
+      [[byPlatform, state.py.by_platform], [byCategory, state.py.by_category]].forEach(([local, remote]) => {
+        remote.labels.forEach((name, i) => {
+          if (local[name]) Object.assign(local[name], { principal: remote.values[i], count: remote.counts[i] });
+        });
+      });
+    }
 
     const totalPrincipal = valid.reduce((s, l) => s + Number(l.principal_amount || 0), 0);
     const totalMonthly = valid.reduce((s, l) => s + Number(l.monthly_payment || 0), 0);
@@ -760,6 +797,11 @@
       due_asc: (a, b) => a._dueTs - b._dueTs,
     };
 
+    const pyKey = { principal_desc: 'principal_amount', late_fee_desc: 'estimated_late_fee' }[sortBy];
+    if (state.py && pyKey) {
+      const rank = rankMap(state.py.sorted[pyKey]);
+      return list.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
+    }
     return mergeSort(list, comparators[sortBy] || comparators.principal_desc);
   }
 
@@ -1638,7 +1680,7 @@
     });
     $('loadingSkeleton').insertAdjacentHTML('beforebegin', `<div class="card" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px">
       <label>Chế độ <select id="modeSelect"><option value="personal">Cá nhân (cộng dồn mọi app)</option><option value="test">Dữ liệu kiểm thử (mỗi dòng một người)</option></select></label>
-      <label id="incomeBox">Thu nhập/tháng (đ) <input id="incomeInput" type="number" min="1" step="100000"></label></div>`);
+      <label id="incomeBox">Thu nhập/tháng (đ) <input id="incomeInput" type="number" min="1" step="100000"></label><span id="engineInfo"></span></div>`);
     const sync = () => { $('modeSelect').value = state.mode; $('incomeInput').value = state.income; $('incomeBox').hidden = state.mode !== 'personal'; };
     sync();
     $('modeSelect').addEventListener('change', (e) => { state.mode = e.target.value; state.page = 1; store.set('bnpl_mode', state.mode); sync(); fillExtra($('simForm'), {}); loadData(false); });
