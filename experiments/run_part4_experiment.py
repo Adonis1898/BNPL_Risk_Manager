@@ -48,7 +48,11 @@ def extract_record_fields(record: dict[str, Any], idx: int) -> tuple[str, Any, l
         or record.get("id")
         or f"REC_{idx + 1:03d}"
     )
-    income = record.get("monthly_income", record.get("income"))
+    income = record.get("monthly_income_vnd")
+    if income is None:
+        income = record.get("monthly_income")
+    if income is None:
+        income = record.get("income")
     loans = record.get("bnpl_list") if isinstance(record.get("bnpl_list"), list) else [record]
     return rec_id, income, loans
 
