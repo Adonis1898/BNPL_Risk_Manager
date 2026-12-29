@@ -2122,3 +2122,19 @@ body::before {
 .info-steps li{counter-increment:s;position:relative;padding:0 0 22px 52px}
 .info-steps li::before{content:counter(s);position:absolute;left:0;top:-4px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#4b3f9e;color:#fff;font-weight:700}
 .info-steps li:not(:last-child)::after{content:"";position:absolute;left:15px;top:32px;bottom:2px;width:2px;background:#282d4f}
+
+/* Hiệu ứng bổ sung */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .view-section:not([hidden]) { animation: viewIn .35s ease backwards; }
+  .prog-fill { animation: growBar .8s cubic-bezier(.22,1,.36,1) backwards; transform-origin: left; }
+  .dti-track i { transition: width .8s cubic-bezier(.22,1,.36,1), background-color .4s; }
+  .dti-track i.red { animation: dangerPulse 1.4s ease-in-out infinite; }
+  .alert-item.red .alert-marker { animation: dangerPulse 1.6s ease-in-out infinite; }
+  .data-table tbody tr { animation: viewIn .3s ease backwards; }
+  .btn:active, button:active { transform: scale(.97); }
+}
+@keyframes viewIn { from { opacity: 0; transform: translateY(8px); } }
+@keyframes growBar { from { transform: scaleX(0); } }
+@keyframes dangerPulse { 50% { box-shadow: 0 0 14px 3px rgba(239,68,68,.55); } }
+.confetti { position: fixed; top: -12px; width: 8px; height: 14px; z-index: 9999; pointer-events: none; animation: confettiFall 1.8s ease-in forwards; }
+@keyframes confettiFall { to { transform: translate(var(--dx), 105vh) rotate(720deg); opacity: .4; } }
