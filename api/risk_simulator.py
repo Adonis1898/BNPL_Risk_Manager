@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, getcontext
 import math
 from typing import Any, Mapping, Sequence
 
 # Độ chính xác cao cho phép chia/lũy kế trước khi làm tròn kết quả hiển thị
 getcontext().prec = 28
+
+VN_TZ = timezone(timedelta(hours=7))
 
 ZERO = Decimal("0")
 HUNDRED = Decimal("100")
@@ -26,6 +29,11 @@ PAID_OFF_STATUSES = {"paid", "paid_off", "closed", "settled", "tat toan", "tất
 
 TRUE_STRINGS = {"true", "1", "yes", "y", "co", "có"}
 FALSE_STRINGS = {"false", "0", "no", "n", "", "none", "null", "khong", "không"}
+
+
+def today_vn() -> date:
+    """Trả về ngày hiện tại theo múi giờ Việt Nam (UTC+7)."""
+    return datetime.now(VN_TZ).date()
 
 
 def _extract_first(mapping: Mapping[str, Any], keys: Sequence[str]) -> tuple[str | None, Any]:
@@ -129,8 +137,8 @@ def _extract_fixed_fee(
     fallback_fixed_fee: float | int | Decimal = 0.0,
     use_fallback_when_zero: bool = False,
 ) -> Decimal:
-    """
-    Trích xuất phí phạt cố định mỗi kỳ.
+    """Trích xuất phí phạt cố định mỗi kỳ.
+
     - Khi late_fee_fixed / fixed_fee vắng mặt hoặc None: dùng fallback_fixed_fee.
     - Khi giá trị bằng 0: chỉ thay bằng fallback_fixed_fee nếu use_fallback_when_zero=True.
     """
@@ -206,8 +214,7 @@ def evaluate_risk_level(
     monthly_income: Any,
     as_of_date: date | str | None = None,
 ) -> dict[str, Any]:
-    """
-    Phân loại rủi ro BNPL 4 tầng ưu tiên:
+    """Phân loại rủi ro BNPL 4 tầng ưu tiên:
       0. Dữ liệu không hợp lệ (gray)
       1. Quá hạn (red)
       2. DTI > 50% (red)
@@ -267,7 +274,6 @@ def evaluate_risk_level(
         loan_id = _get_loan_id(loan, idx)
         loan_has_error = False
 
-        # Kiểm tra tính hợp lệ trước khi lọc khoản tất toán
         if loan.get("remaining_terms") is not None:
             try:
                 _parse_non_negative_int(loan["remaining_terms"], f"{loan_id}.remaining_terms")
@@ -339,7 +345,6 @@ def evaluate_risk_level(
         if loan_has_error:
             continue
 
-        # Bỏ qua khoản đã tất toán sau khi đã xác thực hợp lệ
         if _is_loan_paid_off(loan):
             paid_off_loan_count += 1
             continue
@@ -410,8 +415,7 @@ def simulate_late_penalty(
     fallback_fixed_fee: float | int | Decimal = 0.0,
     use_fallback_when_zero: bool = False,
 ) -> dict[str, Any]:
-    """
-    Mô phỏng tiền gốc dồn & phí phạt trễ hạn qua max_periods kỳ:
+    """Mô phỏng tiền gốc dồn & phí phạt trễ hạn qua max_periods kỳ:
       - compound=True  (phạt kép): lãi phạt tính trên (dư nợ tích lũy kỳ trước + gốc kỳ mới)
       - compound=False (phạt đơn): lãi phạt chỉ tính trên tổng gốc quá hạn tích lũy
     """
@@ -564,32 +568,39 @@ def simulate_portfolio_late_risk(
         ],
         "loans": loans_result,
     }
-# Thêm vào cuối file api/risk_simulator.py
-from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
-from typing import Any
-
-VN_TZ = timezone(timedelta(hours=7))
 
 
-def today_vn() -> date:
-    return datetime.now(VN_TZ).date()
+def _extract_income(items: Sequence[Mapping[str, Any]]) -> Any:
+    """Tìm giá trị thu nhập đầu tiên khác None từ monthly_income_vnd -> monthly_income -> income."""
+    for item in items:
+        for key in ("monthly_income_vnd", "monthly_income", "income"):
+            if key in item and item[key] is not None:
+                return item[key]
+    return None
 
 
 def evaluate_portfolio_by_customer(
     loans: list[dict[str, Any]],
     as_of_date: date | str | None = None,
 ) -> dict[str, Any]:
-    """
-    Gộp toàn bộ khoản nợ theo customer_id (fallback về id nếu dữ liệu cũ chưa tách)
+    """Gộp toàn bộ khoản nợ theo customer_id (fallback về id/loan_id nếu dữ liệu cũ chưa tách)
     rồi gọi evaluate_risk_level() với thu nhập của đúng khách hàng đó.
     Tránh tình trạng tính DTI riêng từng khoản nền tảng.
     """
     ref_date = as_of_date if as_of_date is not None else today_vn()
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for loan in loans:
-        cid = str(loan.get("customer_id") or loan.get("id") or "UNKNOWN")
-        grouped[cid].append(loan)
+
+    if isinstance(loans, list):
+        for idx, loan in enumerate(loans):
+            if not isinstance(loan, Mapping):
+                continue
+            cid = str(
+                loan.get("customer_id")
+                or loan.get("id")
+                or loan.get("loan_id")
+                or f"UNKNOWN_{idx + 1}"
+            )
+            grouped[cid].append(dict(loan))
 
     results: dict[str, dict[str, Any]] = {}
     counts: dict[str, int] = {
@@ -600,9 +611,7 @@ def evaluate_portfolio_by_customer(
     }
 
     for cid, items in grouped.items():
-        # Chấp nhận cả monthly_income_vnd (sample_data.json) lẫn monthly_income
-        first = items[0]
-        income = first.get("monthly_income_vnd", first.get("monthly_income"))
+        income = _extract_income(items)
         res = evaluate_risk_level(items, monthly_income=income, as_of_date=ref_date)
         results[cid] = res
         label = res.get("risk_level", "Dữ liệu không hợp lệ")
