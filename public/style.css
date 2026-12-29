@@ -2082,3 +2082,24 @@ body::before {
 
 .page-size { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 .setting-select { width: auto; min-width: 130px; }
+
+/* ---- Thanh tỷ lệ nợ/thu nhập ---- */
+.dti-bar{display:grid;grid-template-columns:auto 1fr;gap:16px 40px;align-items:center;margin-bottom:24px;padding:20px 24px;border:1px solid #282d4f;border-radius:16px;background:#14172b}
+.dti-controls{display:flex;flex-wrap:wrap;gap:12px}
+.dti-controls label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#949abd}
+.dti-bar select,.dti-bar input,#loanForm input[name^="late_fee"],#loanForm input[name="remaining_terms"],#simForm input[name^="late_fee"],#simForm input[name="remaining_terms"]{font:inherit;font-size:14px;color:#eef0ff;background:#0e1122;border:1px solid #363c66;border-radius:10px;padding:9px 12px;min-width:0;width:100%}
+#dtiText{margin:0 0 10px;font-size:14px;color:#c3c7e0}
+#dtiText strong{font-size:30px;color:#fff;margin-right:6px;font-variant-numeric:tabular-nums}
+.dti-track{position:relative;height:12px;border-radius:99px;background:#232849;overflow:hidden}
+.dti-track i{display:block;height:100%;width:0;transition:width .5s ease}
+.dti-track i.green{background:#10b981}.dti-track i.yellow{background:#f59e0b}.dti-track i.red{background:#ef4444}
+.dti-track::before,.dti-track::after{content:"";position:absolute;top:0;bottom:0;width:2px;background:#fff;opacity:.55;z-index:1;left:30%}
+.dti-track::after{left:50%}
+.dti-scale{position:relative;height:18px;margin-top:4px;font-size:11px;color:#949abd}
+.dti-scale span{position:absolute;white-space:nowrap}
+#engineInfo{grid-column:1/-1;font-size:11px;color:#6f7599}
+.dti-gauge[hidden],#incomeBox[hidden]{display:none}
+:focus-visible{outline:2px solid #b98ae6;outline-offset:2px}
+@media (max-width:760px){.dti-bar{grid-template-columns:1fr;padding:16px}.dti-scale span:nth-child(2){transform:translateX(-70%)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{.dti-controls,#engineInfo{display:none}}
