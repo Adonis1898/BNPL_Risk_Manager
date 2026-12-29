@@ -118,6 +118,20 @@
     l.is_overdue = l.overdue_periods > 0;
     toast(l.remaining_terms ? `Đã trả 1 kỳ của ${id}.` : `Đã tất toán ${id}.`, 'success');
     commit();
+    if (!l.remaining_terms) confetti();
+  }
+
+  // Pháo giấy khi tất toán một khoản nợ
+  function confetti() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const colors = ['#c06be4', '#ec4899', '#f59e0b', '#10b981', '#6366f1'];
+    for (let i = 0; i < 70; i++) {
+      const bit = document.createElement('i');
+      bit.className = 'confetti';
+      bit.style.cssText = `left:${Math.random() * 100}vw;background:${colors[i % 5]};animation-delay:${Math.random() * 0.4}s;--dx:${Math.random() * 200 - 100}px`;
+      document.body.appendChild(bit);
+      setTimeout(() => bit.remove(), 2400);
+    }
   }
 
   function escapeHtml(val) {
@@ -917,8 +931,9 @@
               borderRadius: 8,
             },
             {
-              label: 'Khoản quá hạn (×10 để dễ nhìn)',
-              data: entries.map(([, v]) => v.overdue * 10),
+              label: 'Số khoản quá hạn',
+              yAxisID: 'y1',
+              data: entries.map(([, v]) => v.overdue),
               backgroundColor: '#ec4899',
               borderRadius: 8,
             },
@@ -931,13 +946,14 @@
             tooltip: {
               backgroundColor: '#ec4899',
               callbacks: {
-                label: (c) => c.datasetIndex === 0 ? `${c.raw} triệu đ` : `${c.raw / 10} khoản quá hạn`,
+                label: (c) => c.datasetIndex === 0 ? `${c.raw} triệu đ` : `${c.raw} khoản quá hạn`,
               },
             },
           },
           scales: {
             x: { grid: { display: false } },
             y: { beginAtZero: true, grid: { color: '#282d4f' } },
+            y1: { beginAtZero: true, position: 'right', grid: { display: false }, ticks: { precision: 0 } },
           },
         },
       });
@@ -1243,14 +1259,14 @@
       form.principal_amount.value = loan.principal_amount ?? '';
       form.monthly_payment.value = loan.monthly_payment ?? '';
       form.monthly_income_vnd.value = loan.monthly_income_vnd ?? '';
-      form.due_date.value = loan.due_date || '2027-01-15';
+      form.due_date.value = loan.due_date || isoLocal(new Date(Date.now() + 14 * 86400000));
       form.periods.value = Math.min(3, Math.max(1, Number(loan.overdue_periods || 3)));
     } else {
       $('loanModalTitle').textContent = 'Thêm khoản nợ BNPL mới';
       $('modalSaveBtn').innerHTML = '<i data-lucide="plus"></i> Thêm khoản nợ';
       form.id.readOnly = false;
       form.category.value = 'Điện tử';
-      form.due_date.value = '2027-01-15';
+      form.due_date.value = isoLocal(new Date(Date.now() + 14 * 86400000));
     }
     fillExtra(form, loan || {});
     $('loanModal').hidden = false;
