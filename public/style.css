@@ -2103,3 +2103,22 @@ body::before {
 @media (max-width:760px){.dti-bar{grid-template-columns:1fr;padding:16px}.dti-scale span:nth-child(2){transform:translateX(-70%)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{.dti-controls,#engineInfo{display:none}}
+
+/* ---- Giới thiệu & hướng dẫn ---- */
+.dti-bar[hidden]{display:none}
+.info-hero{padding:40px 32px;border-radius:20px;background:linear-gradient(120deg,#28306b,#4b2f78);margin-bottom:20px}
+.info-hero h2{font-size:clamp(24px,3.4vw,36px);line-height:1.2;max-width:22ch;margin:0 0 12px;color:#fff}
+.info-hero p{max-width:65ch;line-height:1.6;color:#dfe1f5;margin:0 0 20px}
+.info-btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 18px;background:#fff;color:#241c4d;cursor:pointer}
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:24px}
+.info-card{padding:18px;border:1px solid #282d4f;border-radius:14px;background:#14172b}
+.info-card h3,.info-steps h3{margin:0 0 6px;font-size:15px;color:#fff}
+.info-card p,.info-steps p,.info-note{margin:0;line-height:1.6;font-size:13.5px;color:#a9aece}
+#view-about>.info-grid:first-of-type .info-card{border-top:4px solid #10b981}
+#view-about>.info-grid:first-of-type .info-card:nth-child(2){border-top-color:#f59e0b}
+#view-about>.info-grid:first-of-type .info-card:nth-child(3){border-top-color:#ef4444}
+.info-title{margin:0 0 12px;font-size:17px;color:#fff}
+.info-steps{list-style:none;counter-reset:s;padding:0;margin:0 0 20px;max-width:760px}
+.info-steps li{counter-increment:s;position:relative;padding:0 0 22px 52px}
+.info-steps li::before{content:counter(s);position:absolute;left:0;top:-4px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#4b3f9e;color:#fff;font-weight:700}
+.info-steps li:not(:last-child)::after{content:"";position:absolute;left:15px;top:32px;bottom:2px;width:2px;background:#282d4f}
