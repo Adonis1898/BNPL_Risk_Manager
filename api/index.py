@@ -375,3 +375,37 @@ def api_mark_paid() -> Any:
     except (ValueError, TypeError) as exc:
         return jsonify({"error": str(exc)}), 400
     return jsonify({"loan": updated})
+
+
+@app.post("/api/analyze")
+def api_analyze() -> Any:
+    """Chạy Heap (debt_reminder) và Dictionary + Merge Sort (analytics_sort) trên dữ liệu giao diện gửi lên."""
+    payload = request.get_json(silent=True) or {}
+    loans = payload.get("loans")
+    if not isinstance(loans, list):
+        return jsonify({"error": "Trường loans phải là danh sách"}), 400
+    today = _parse_as_of_date(payload.get("as_of_date"))
+
+    heap_input: List[Dict[str, Any]] = []
+    seen: Set[str] = set()
+    for loan in loans:
+        try:
+            checked = validate_reminder_debt(loan)
+        except (ValueError, TypeError):
+            continue
+        if checked["id"] not in seen:
+            seen.add(checked["id"])
+            heap_input.append(loan)
+    reminders = DebtReminder(heap_input, today=today).get_nearest(k=len(heap_input), today=today)
+
+    return jsonify(
+        {
+            "heap_order": [r["id"] for r in reminders],
+            "sorted": {
+                key: [x.get("id") for x in merge_sort_bnpl(loans, sort_by=key)]
+                for key in ("principal_amount", "estimated_late_fee")
+            },
+            "by_platform": get_detailed_analytics(loans, group_by="platform"),
+            "by_category": get_detailed_analytics(loans, group_by="category"),
+        }
+    )
