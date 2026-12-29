@@ -1,5 +1,9 @@
+from __future__ import annotations
+
+from collections import defaultdict
 from datetime import date
 import json
+import math
 from pathlib import Path
 import sys
 from typing import Any, Dict, List, Set
@@ -18,8 +22,18 @@ try:
         get_detailed_analytics,
         merge_sort_bnpl,
     )
-    from .debt_reminder import DebtReminder, validate as validate_reminder_debt
-    from .risk_simulator import evaluate_risk_level, simulate_late_penalty
+    from .debt_reminder import (
+        DebtReminder,
+        build_reminder_heap,
+        mark_paid,
+        validate as validate_reminder_debt,
+    )
+    from .risk_simulator import (
+        evaluate_portfolio_by_customer,
+        evaluate_risk_level,
+        simulate_late_penalty,
+        today_vn,
+    )
 except ImportError:
     from analytics_sort import (
         VALID_SORT_FIELDS,
@@ -27,8 +41,18 @@ except ImportError:
         get_detailed_analytics,
         merge_sort_bnpl,
     )
-    from debt_reminder import DebtReminder, validate as validate_reminder_debt
-    from risk_simulator import evaluate_risk_level, simulate_late_penalty
+    from debt_reminder import (
+        DebtReminder,
+        build_reminder_heap,
+        mark_paid,
+        validate as validate_reminder_debt,
+    )
+    from risk_simulator import (
+        evaluate_portfolio_by_customer,
+        evaluate_risk_level,
+        simulate_late_penalty,
+        today_vn,
+    )
 
 app = Flask(__name__)
 
@@ -55,6 +79,22 @@ def _parse_bool(value: Any, default: bool = True) -> bool:
     return default
 
 
+def _extract_income(loan: Dict[str, Any]) -> Any:
+    for key in ("monthly_income_vnd", "monthly_income", "income"):
+        if key in loan and loan[key] is not None:
+            return loan[key]
+    return None
+
+
+def _parse_as_of_date(raw: Any) -> date:
+    if isinstance(raw, str) and raw.strip():
+        try:
+            return date.fromisoformat(raw.strip()[:10])
+        except ValueError:
+            pass
+    return today_vn()
+
+
 def _load_sample_loans() -> List[Dict[str, Any]]:
     candidates = [
         ROOT_DIR / "sample_data.json",
@@ -73,7 +113,7 @@ def _load_sample_loans() -> List[Dict[str, Any]]:
 def _enrich_loan(loan: Dict[str, Any], as_of_date: Any = None) -> Dict[str, Any]:
     risk = evaluate_risk_level(
         [loan],
-        loan.get("monthly_income_vnd"),
+        _extract_income(loan),
         as_of_date=as_of_date,
     )
     errs = list(risk.get("errors") or [])
@@ -84,7 +124,11 @@ def _enrich_loan(loan: Dict[str, Any], as_of_date: Any = None) -> Dict[str, Any]
             ("monthly_payment", "monthly_payment phải > 0"),
         ):
             val = loan.get(key)
-            if val is None or float(val) <= 0:
+            try:
+                num = float(val) if val is not None and not isinstance(val, bool) else float("nan")
+            except (ValueError, TypeError):
+                num = float("nan")
+            if not math.isfinite(num) or num <= 0:
                 errs.append(msg)
 
     is_valid = len(errs) == 0
@@ -110,6 +154,45 @@ def _enrich_loan(loan: Dict[str, Any], as_of_date: Any = None) -> Dict[str, Any]
     }
 
 
+def _apply_grouped_customer_risk(
+    valid_loans: List[Dict[str, Any]],
+    as_of_date: Any = None,
+) -> List[Dict[str, Any]]:
+    """Gộp các khoản hợp lệ cùng customer_id để tính đúng tổng DTI đa nền tảng."""
+    grouped: Dict[str, List[int]] = defaultdict(list)
+    for idx, loan in enumerate(valid_loans):
+        cid = loan.get("customer_id")
+        group_key = str(cid) if cid else str(loan.get("id") or loan.get("loan_id") or f"ROW_{idx}")
+        grouped[group_key].append(idx)
+
+    enriched_list = [dict(x) for x in valid_loans]
+    for indices in grouped.values():
+        if len(indices) <= 1:
+            idx = indices[0]
+            enriched_list[idx]["customer_total_monthly_payment"] = enriched_list[idx].get(
+                "monthly_payment"
+            )
+            continue
+
+        group_items = [enriched_list[i] for i in indices]
+        income = None
+        for item in group_items:
+            income = _extract_income(item)
+            if income is not None:
+                break
+
+        group_risk = evaluate_risk_level(group_items, income, as_of_date=as_of_date)
+        group_ui_level = COLOR_TO_UI_LEVEL.get(group_risk["color"], "invalid")
+        for i in indices:
+            item = enriched_list[i]
+            item["dti_percent"] = group_risk["dti_percent"]
+            item["customer_total_monthly_payment"] = group_risk["total_monthly_payment"]
+            item["risk_level"] = group_ui_level
+            item["risk_label"] = "Quá hạn" if item.get("is_overdue") else group_risk["risk_level"]
+
+    return enriched_list
+
+
 @app.get("/api/health")
 def health() -> Any:
     return jsonify({"status": "ok", "service": "bnpl-risk-manager"})
@@ -118,8 +201,11 @@ def health() -> Any:
 @app.get("/api/dashboard")
 def dashboard() -> Any:
     include_invalid = _parse_bool(request.args.get("include_invalid"), default=True)
-    use_due_date = _parse_bool(request.args.get("use_due_date"), default=False)
-    as_of = date.today() if use_due_date else None
+    # Mặc định bật kiểm tra quá hạn theo due_date (múi giờ VN UTC+7)
+    use_due_date = _parse_bool(request.args.get("use_due_date"), default=True)
+    as_of_param = request.args.get("as_of_date")
+    vn_today = _parse_as_of_date(as_of_param)
+    as_of = vn_today if use_due_date else None
 
     sort_by = request.args.get("sort_by", "principal_amount")
     if sort_by not in VALID_SORT_FIELDS:
@@ -136,6 +222,9 @@ def dashboard() -> Any:
         else:
             invalid_loans.append(enriched)
 
+    # Nếu có nhiều khoản cùng customer_id thì cộng tổng DTI theo khách hàng
+    valid_loans = _apply_grouped_customer_risk(valid_loans, as_of_date=as_of)
+
     target_loans = (valid_loans + invalid_loans) if include_invalid else valid_loans
     sorted_loans = merge_sort_bnpl(target_loans, sort_by=sort_by)
 
@@ -144,7 +233,7 @@ def dashboard() -> Any:
         "by_category": get_detailed_analytics(valid_loans, group_by="category"),
     }
 
-    # Lọc an toàn trước khi đưa vào DebtReminder (tránh crash tại CN052 hoặc trùng ID)
+    # Lọc an toàn trước khi đưa vào DebtReminder (tránh crash tại dòng lỗi hoặc trùng ID)
     reminder_debts: List[Dict[str, Any]] = []
     seen_ids: Set[str] = set()
     for loan in valid_loans:
@@ -157,7 +246,7 @@ def dashboard() -> Any:
         except ValueError:
             continue
 
-    reminders = DebtReminder(reminder_debts).get_nearest(k=10, today=date.today())
+    reminders = DebtReminder(reminder_debts, today=vn_today).get_nearest(k=10, today=vn_today)
 
     return jsonify(
         {
@@ -167,6 +256,8 @@ def dashboard() -> Any:
                 "invalid": len(invalid_loans),
                 "overdue": sum(1 for x in valid_loans if x.get("is_overdue")),
                 "total_principal": sum(float(x.get("principal_amount") or 0) for x in valid_loans),
+                "as_of_date": vn_today.isoformat(),
+                "due_date_enabled": use_due_date,
             },
             "analytics": analytics,
             "reminders": reminders,
@@ -181,28 +272,48 @@ def api_simulate() -> Any:
     try:
         periods = int(payload.get("periods", 3))
         compound = _parse_bool(payload.get("compound"), default=True)
+        as_of = _parse_as_of_date(payload.get("as_of_date"))
         loan_input = {
             "id": payload.get("id") or "SIM_NEW",
             "platform": payload.get("platform") or "SPayLater",
             "monthly_payment": payload.get("monthly_payment", 0),
             "late_fee_fixed": payload.get("late_fee_fixed", 0),
             "late_fee_rate": payload.get("late_fee_rate", 0.05),
+            "remaining_terms": payload.get("remaining_terms", 3),
+            "due_date": payload.get("due_date"),
+            "is_overdue": payload.get("is_overdue", False),
         }
         sim = simulate_late_penalty(
             loan_input,
             max_periods=periods,
             compound=compound,
         )
-        risk_raw = evaluate_risk_level(
-            [
+
+        # Hỗ trợ cộng dồn khoản nợ hiện có nếu frontend gửi existing_loans hoặc existing_monthly_payment
+        dti_loans: List[Dict[str, Any]] = [loan_input]
+        existing_loans = payload.get("existing_loans")
+        if isinstance(existing_loans, list):
+            for ex in existing_loans:
+                if isinstance(ex, dict):
+                    dti_loans.append(ex)
+        elif payload.get("existing_monthly_payment") not in (None, "", 0):
+            dti_loans.append(
                 {
-                    "id": loan_input["id"],
-                    "monthly_payment": loan_input["monthly_payment"],
-                    "remaining_terms": 3,
+                    "id": "EXISTING_TOTAL",
+                    "monthly_payment": payload.get("existing_monthly_payment"),
+                    "remaining_terms": 1,
                     "is_overdue": False,
                 }
-            ],
-            payload.get("monthly_income_vnd", 0),
+            )
+
+        income_val = _extract_income(payload)
+        if income_val is None:
+            income_val = 0
+
+        risk_raw = evaluate_risk_level(
+            dti_loans,
+            income_val,
+            as_of_date=as_of,
         )
     except (ValueError, TypeError) as exc:
         return jsonify({"error": str(exc)}), 400
@@ -217,17 +328,16 @@ def api_simulate() -> Any:
         "total_penalty": sim["cumulative_penalty"],
     }
     return jsonify({"risk": risk_out, "simulation": sim_out})
-# Bổ sung vào api/index.py (Flask==3.0.0)
-from flask import jsonify, request
-from api.debt_reminder import build_reminder_heap, mark_paid
-from api.risk_simulator import evaluate_portfolio_by_customer, evaluate_risk_level, today_vn
 
 
-@app.route("/api/risk/portfolio", methods=["POST"])
-def api_risk_portfolio():
+@app.post("/api/risk/portfolio")
+def api_risk_portfolio() -> Any:
     payload = request.get_json(silent=True) or {}
     loans = payload.get("loans", [])
-    monthly_income = payload.get("monthly_income")
+    if not isinstance(loans, list):
+        return jsonify({"error": "Trường loans phải là danh sách"}), 400
+
+    monthly_income = _extract_income(payload)
     as_of_date = payload.get("as_of_date") or today_vn().isoformat()
     mode = payload.get("mode", "portfolio")
 
@@ -236,19 +346,32 @@ def api_risk_portfolio():
     return jsonify(evaluate_risk_level(loans, monthly_income=monthly_income, as_of_date=as_of_date))
 
 
-@app.route("/api/reminders", methods=["POST"])
-def api_reminders():
+@app.post("/api/reminders")
+def api_reminders() -> Any:
     payload = request.get_json(silent=True) or {}
     loans = payload.get("loans", [])
+    if not isinstance(loans, list):
+        return jsonify({"error": "Trường loans phải là danh sách"}), 400
+
     as_of_date = payload.get("as_of_date") or today_vn().isoformat()
-    return jsonify({"as_of_date": as_of_date, "items": build_reminder_heap(loans, as_of_date=as_of_date)})
+    return jsonify(
+        {
+            "as_of_date": as_of_date,
+            "items": build_reminder_heap(loans, as_of_date=as_of_date),
+        }
+    )
 
 
-@app.route("/api/mark-paid", methods=["POST"])
-def api_mark_paid():
+@app.post("/api/mark-paid")
+def api_mark_paid() -> Any:
     payload = request.get_json(silent=True) or {}
     loan = payload.get("loan")
     if not isinstance(loan, dict):
         return jsonify({"error": "Thiếu object loan"}), 400
+
     as_of_date = payload.get("as_of_date") or today_vn().isoformat()
-    return jsonify({"loan": mark_paid(loan, as_of_date=as_of_date)})
+    try:
+        updated = mark_paid(loan, as_of_date=as_of_date)
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"loan": updated})
