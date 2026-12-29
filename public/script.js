@@ -1108,11 +1108,20 @@
 
   function renderGauge() {
     const personal = state.mode === 'personal';
-    $('dtiGauge').hidden = !personal;
-    if (!personal) return;
-    const total = state.loans.filter((l) => l._isValid && !isPaid(l)).reduce((t, l) => t + Number(l.monthly_payment), 0);
     const text = $('dtiText');
     const fill = $('dtiFill');
+    if (!personal) {
+      const rows = state.loans.filter((l) => l._isValid && !isPaid(l));
+      const avg = rows.length ? rows.reduce((t, l) => t + Number(l._dti), 0) / rows.length : 0;
+      const red = rows.filter((l) => l._dti > 50).length;
+      const warn = rows.filter((l) => l._dti > 30 && l._dti <= 50).length;
+      const late = rows.filter((l) => l.is_overdue).length;
+      text.innerHTML = `<strong>${avg.toFixed(1)}%</strong> tỷ lệ nợ trung bình của ${rows.length} người trong bộ kiểm thử. ${red} người trên 50%, ${warn} người từ 30–50%, ${late} khoản quá hạn.`;
+      fill.style.width = `${Math.min(100, avg)}%`;
+      fill.className = avg > 50 ? 'red' : avg > 30 ? 'yellow' : 'green';
+      return;
+    }
+    const total = state.loans.filter((l) => l._isValid && !isPaid(l)).reduce((t, l) => t + Number(l.monthly_payment), 0);
     if (!(state.income > 0)) {
       text.textContent = 'Hãy nhập thu nhập lớn hơn 0 để tính tỷ lệ nợ.';
       fill.style.width = '0';
@@ -1150,6 +1159,7 @@
       sec.hidden = sec.id !== `view-${view}`;
     });
     $('pageTitle').textContent = VIEW_TITLES[view];
+    document.querySelector('.dti-bar').hidden = view === 'about' || view === 'guide';
     $('appShell').classList.remove('mobile-open');
     renderAll();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1714,7 +1724,9 @@
     sync();
     $('modeSelect').addEventListener('change', (e) => { state.mode = e.target.value; state.page = 1; store.set('bnpl_mode', state.mode); sync(); fillExtra($('simForm'), {}); loadData(false); });
     $('incomeInput').addEventListener('change', (e) => { state.income = Math.max(0, Number(e.target.value) || 0); if (!state.income) toast('Thu nhập phải lớn hơn 0.', 'warning'); store.set('bnpl_income', state.income); fillExtra($('simForm'), {}); derive(); renderAll(); });
+    Object.assign(VIEW_TITLES, { about: 'Giới thiệu', guide: 'Hướng dẫn sử dụng' });
     bindEvents();
+    document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.goto)));
     loadData(false);
   });
 })();
