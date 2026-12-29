@@ -239,3 +239,133 @@ if __name__ == "__main__":
     else:
         debts = load_debts_from_json(path)
     print(format_reminders(DebtReminder(debts).get_reminders(today=today)))
+# Thay thế hoặc tích hợp vào api/debt_reminder.py
+from __future__ import annotations
+
+import calendar
+from datetime import date, datetime, timedelta, timezone
+import heapq
+from typing import Any
+
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def _today_vn() -> date:
+    return datetime.now(VN_TZ).date()
+
+
+def _parse_iso_date(val: Any) -> date | None:
+    if isinstance(val, date) and not isinstance(val, datetime):
+        return val
+    if not isinstance(val, str) or not val.strip():
+        return None
+    try:
+        return date.fromisoformat(val.strip()[:10])
+    except ValueError:
+        return None
+
+
+def add_one_month(d: date) -> date:
+    year = d.year + (1 if d.month == 12 else 0)
+    month = 1 if d.month == 12 else d.month + 1
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(d.day, last_day))
+
+
+def _is_valid_active_loan(loan: dict[str, Any]) -> bool:
+    rem = loan.get("remaining_terms", 0)
+    pay = loan.get("monthly_payment", 0)
+    principal = loan.get("principal_amount", loan.get("principal", pay))
+    ovp = loan.get("overdue_periods", 0)
+    inc = loan.get("monthly_income_vnd", loan.get("monthly_income"))
+
+    if isinstance(rem, bool) or isinstance(pay, bool) or isinstance(ovp, bool):
+        return False
+    if rem <= 0 or pay <= 0 or principal < 0 or ovp < 0:
+        return False
+    if inc is not None and (isinstance(inc, bool) or inc <= 0):
+        return False
+    return True
+
+
+def build_reminder_heap(
+    loans: list[dict[str, Any]],
+    as_of_date: date | str | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Min-Heap sắp theo khóa (status_priority, days_remaining, -monthly_payment, id):
+    - 0: Quá hạn (is_overdue == True hoặc due_date < as_of_date)
+    - 1: Đến hạn hôm nay (due_date == as_of_date)
+    - 2: Sắp đến hạn (due_date > as_of_date)
+    """
+    ref = _parse_iso_date(as_of_date) or _today_vn()
+    heap: list[tuple[int, int, float, str, dict[str, Any]]] = []
+
+    for loan in loans:
+        if not _is_valid_active_loan(loan):
+            continue
+        due = _parse_iso_date(loan.get("due_date"))
+        if due is None:
+            continue
+
+        days_remaining = (due - ref).days
+        explicit_overdue = bool(loan.get("is_overdue", False)) or int(loan.get("overdue_periods", 0)) > 0
+
+        if explicit_overdue or days_remaining < 0:
+            priority = 0
+            status_label = "Quá hạn"
+            days_overdue = max(0, -days_remaining)
+        elif days_remaining == 0:
+            priority = 1
+            status_label = "Đến hạn hôm nay"
+            days_overdue = 0
+        else:
+            priority = 2
+            status_label = "Sắp đến hạn"
+            days_overdue = 0
+
+        enriched = {
+            **loan,
+            "is_overdue": priority == 0,
+            "days_remaining": days_remaining,
+            "days_overdue": days_overdue,
+            "due_status": status_label,
+        }
+        lid = str(loan.get("id") or loan.get("loan_id") or "")
+        heapq.heappush(heap, (priority, days_remaining, -float(loan["monthly_payment"]), lid, enriched))
+
+    ordered: list[dict[str, Any]] = []
+    while heap:
+        ordered.append(heapq.heappop(heap)[4])
+    return ordered
+
+
+def mark_paid(loan: dict[str, Any], as_of_date: date | str | None = None) -> dict[str, Any]:
+    """
+    Xử lý thanh toán 1 kỳ:
+    - Giảm remaining_terms đi 1 (tối thiểu 0)
+    - Tiến due_date thêm 1 tháng chuẩn lịch (xử lý 28/29/30/31)
+    - Giảm overdue_periods đi 1 (tối thiểu 0); cập nhật lại is_overdue theo due_date mới
+    """
+    ref = _parse_iso_date(as_of_date) or _today_vn()
+    updated = dict(loan)
+    rem = max(0, int(updated.get("remaining_terms", 0)))
+    if rem == 0:
+        return updated
+
+    new_rem = rem - 1
+    updated["remaining_terms"] = new_rem
+
+    pay = float(updated.get("monthly_payment", 0))
+    old_principal = float(updated.get("principal_amount", updated.get("principal", pay * rem)))
+    updated["principal_amount"] = 0 if new_rem == 0 else max(0, round(old_principal - pay))
+
+    old_due = _parse_iso_date(updated.get("due_date")) or ref
+    new_due = add_one_month(old_due)
+    updated["due_date"] = new_due.isoformat()
+
+    old_ovp = max(0, int(updated.get("overdue_periods", 0)))
+    new_ovp = 0 if new_rem == 0 else max(0, old_ovp - 1)
+    updated["overdue_periods"] = new_ovp
+    updated["is_overdue"] = False if new_rem == 0 else (new_ovp > 0 or new_due < ref)
+    return updated
