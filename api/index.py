@@ -217,3 +217,38 @@ def api_simulate() -> Any:
         "total_penalty": sim["cumulative_penalty"],
     }
     return jsonify({"risk": risk_out, "simulation": sim_out})
+# Bổ sung vào api/index.py (Flask==3.0.0)
+from flask import jsonify, request
+from api.debt_reminder import build_reminder_heap, mark_paid
+from api.risk_simulator import evaluate_portfolio_by_customer, evaluate_risk_level, today_vn
+
+
+@app.route("/api/risk/portfolio", methods=["POST"])
+def api_risk_portfolio():
+    payload = request.get_json(silent=True) or {}
+    loans = payload.get("loans", [])
+    monthly_income = payload.get("monthly_income")
+    as_of_date = payload.get("as_of_date") or today_vn().isoformat()
+    mode = payload.get("mode", "portfolio")
+
+    if mode == "dataset":
+        return jsonify(evaluate_portfolio_by_customer(loans, as_of_date=as_of_date))
+    return jsonify(evaluate_risk_level(loans, monthly_income=monthly_income, as_of_date=as_of_date))
+
+
+@app.route("/api/reminders", methods=["POST"])
+def api_reminders():
+    payload = request.get_json(silent=True) or {}
+    loans = payload.get("loans", [])
+    as_of_date = payload.get("as_of_date") or today_vn().isoformat()
+    return jsonify({"as_of_date": as_of_date, "items": build_reminder_heap(loans, as_of_date=as_of_date)})
+
+
+@app.route("/api/mark-paid", methods=["POST"])
+def api_mark_paid():
+    payload = request.get_json(silent=True) or {}
+    loan = payload.get("loan")
+    if not isinstance(loan, dict):
+        return jsonify({"error": "Thiếu object loan"}), 400
+    as_of_date = payload.get("as_of_date") or today_vn().isoformat()
+    return jsonify({"loan": mark_paid(loan, as_of_date=as_of_date)})
