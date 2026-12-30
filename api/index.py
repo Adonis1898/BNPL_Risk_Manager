@@ -270,7 +270,7 @@ def dashboard() -> Any:
 def api_simulate() -> Any:
     payload = request.get_json(silent=True) or {}
     try:
-        periods = int(payload.get("periods", 3))
+        periods = max(1, min(36, int(payload.get("periods", 3))))
         compound = _parse_bool(payload.get("compound"), default=True)
         as_of = _parse_as_of_date(payload.get("as_of_date"))
         loan_input = {
