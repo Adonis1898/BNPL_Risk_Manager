@@ -461,7 +461,7 @@
     const income = Math.max(0, Number(payload.monthly_income_vnd || 0));
     const fixedFee = Number(payload.late_fee_fixed ?? 30000);
     const rate = Number(payload.late_fee_rate ?? 0.05);
-    const periods = Math.max(1, Math.min(3, Number(payload.periods || 3)));
+    const periods = Math.max(1, Math.min(36, Math.floor(Number(payload.periods || 3))));
     const compound = String(payload.compound) !== 'false';
 
     const dti = income > 0 ? ((payment + Number(payload.existing_monthly_payment || 0)) / income) * 100 : null;
@@ -1260,7 +1260,7 @@
       form.monthly_payment.value = loan.monthly_payment ?? '';
       form.monthly_income_vnd.value = loan.monthly_income_vnd ?? '';
       form.due_date.value = loan.due_date || isoLocal(new Date(Date.now() + 14 * 86400000));
-      form.periods.value = Math.min(3, Math.max(1, Number(loan.overdue_periods || 3)));
+      form.periods.value = Math.min(36, Math.max(1, Number(loan.overdue_periods || 3)));
     } else {
       $('loanModalTitle').textContent = 'Thêm khoản nợ BNPL mới';
       $('modalSaveBtn').innerHTML = '<i data-lucide="plus"></i> Thêm khoản nợ';
@@ -1693,6 +1693,7 @@
       renderLoansTable();
       refreshIcons();
     });
+    window.dispatchEvent(new CustomEvent('bnpl:ready', { detail: { state, commit, toast, addMonths } }));
     $('checkApiBtn').addEventListener('click', async () => {
       const box = $('apiCheckResult');
       box.hidden = false;
