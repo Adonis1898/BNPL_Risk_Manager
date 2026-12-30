@@ -2138,3 +2138,25 @@ body::before {
 @keyframes dangerPulse { 50% { box-shadow: 0 0 14px 3px rgba(239,68,68,.55); } }
 .confetti { position: fixed; top: -12px; width: 8px; height: 14px; z-index: 9999; pointer-events: none; animation: confettiFall 1.8s ease-in forwards; }
 @keyframes confettiFall { to { transform: translate(var(--dx), 105vh) rotate(720deg); opacity: .4; } }
+
+/* ---- Tính năng bổ sung ---- */
+.extra-card{margin-top:20px;padding:20px}
+.extra-card h3{margin:0 0 10px;font-size:16px}
+.extra-row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.extra-row label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#a9aece}
+.extra-row input{font:inherit;color:#eef0ff;background:#0e1122;border:1px solid #363c66;border-radius:10px;padding:9px 12px}
+#buyResult.good{color:#34d399}#buyResult.warn{color:#fbbf24}#buyResult.bad{color:#f87171}
+.kpi-card,.platform-card{transition:transform .2s ease,border-color .2s,box-shadow .2s}
+.ripple{position:fixed;width:12px;height:12px;margin:-6px;border-radius:50%;border:2px solid #c4a6ff;pointer-events:none;z-index:9999;animation:ripple .55s ease-out forwards}
+@keyframes ripple{to{transform:scale(7);opacity:0}}
+@property --spin{syntax:'<angle>';initial-value:0deg;inherits:false}
+.dti-bar{position:relative}
+.dti-bar::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;background:conic-gradient(from var(--spin),transparent 65%,#fff,#d8a6ff,transparent);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:spin 4s linear infinite}
+@keyframes spin{to{--spin:360deg}}
+@media (prefers-reduced-motion:reduce){.dti-bar::after,.ripple{display:none}}
+@media print{.extra-card{display:none}}
+
+/* Bảng mô phỏng nhiều kỳ: cuộn dọc */
+.sim-advice-box{margin-top:12px}
+.table-scroll:has(+ .sim-advice-box){max-height:360px;overflow-y:auto}
+input[name="periods"]{font:inherit;color:#eef0ff;background:#0e1122;border:1px solid #363c66;border-radius:10px;padding:9px 12px;width:100%}
