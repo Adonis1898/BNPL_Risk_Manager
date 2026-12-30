@@ -2160,3 +2160,13 @@ body::before {
 .sim-advice-box{margin-top:12px}
 .table-scroll:has(+ .sim-advice-box){max-height:360px;overflow-y:auto}
 input[name="periods"]{font:inherit;color:#eef0ff;background:#0e1122;border:1px solid #363c66;border-radius:10px;padding:9px 12px;width:100%}
+
+/* ---- Phân tích thông minh ---- */
+.smart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 20px}
+.chart-box{position:relative;height:280px;margin-top:12px}
+.score-ring{--score:0;--ring:#10b981;width:140px;height:140px;margin:8px auto;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,#14172b 76%,transparent 77%),conic-gradient(var(--ring) calc(var(--score)*1%),#282d4f 0)}
+.score-ring strong{font-size:38px;color:#fff}
+#scoreNote{text-align:center}
+#payOrder{padding-left:20px;margin:0;line-height:2}
+@property --score{syntax:'<number>';initial-value:0;inherits:false}
+@media (prefers-reduced-motion:no-preference){.score-ring{transition:--score 1s ease}}
