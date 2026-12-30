@@ -594,11 +594,7 @@
                 </div>
                 <div class="field">
                   <label>Số kỳ mô phỏng trễ hạn</label>
-                  <select name="periods">
-                    <option value="1">Trễ 1 kỳ</option>
-                    <option value="2">Trễ 2 kỳ</option>
-                    <option value="3" selected>Trễ 3 kỳ</option>
-                  </select>
+                  <input name="periods" type="number" min="1" max="36" step="1" value="3" required>
                 </div>
                 <div class="field">
                   <label>Chế độ tính mô phỏng</label>
@@ -830,11 +826,7 @@
           </div>
           <div class="field">
             <label>Số kỳ mô phỏng trễ hạn</label>
-            <select name="periods">
-              <option value="1">1 kỳ</option>
-              <option value="2">2 kỳ</option>
-              <option value="3" selected>3 kỳ</option>
-            </select>
+            <input name="periods" type="number" min="1" max="36" step="1" value="3" required>
           </div>
           <div class="field">
             <label>Chế độ tính phí phạt</label>
@@ -905,6 +897,7 @@
   <!-- TOASTS -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
+  <script src="./extras.js"></script>
   <script src="./script.js" defer></script>
 </body>
 </html>
