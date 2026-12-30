@@ -109,3 +109,94 @@ window.addEventListener('bnpl:ready', ({ detail: { state, commit, toast, addMont
     setTimeout(() => dot.remove(), 600);
   });
 });
+
+// ---- Phân tích thông minh: điểm sức khỏe, gợi ý trả nợ, dự báo 12 tháng, biểu đồ phí phạt ----
+window.addEventListener('bnpl:ready', ({ detail: { state } }) => {
+  const $ = (id) => document.getElementById(id);
+  const vnd = (n) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
+  const charts = {};
+  const draw = (id, config) => {
+    if (!window.Chart) return;
+    charts[id]?.destroy();
+    charts[id] = new window.Chart($(id), config);
+  };
+  const options = (extra = {}) => ({
+    maintainAspectRatio: false,
+    plugins: { legend: { labels: { color: '#c3c7e0' } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${vnd(c.parsed.y)}` } } },
+    scales: {
+      x: { ticks: { color: '#949abd' }, grid: { display: false } },
+      y: { beginAtZero: true, ticks: { color: '#949abd', callback: (v) => `${(v / 1e6).toLocaleString('vi-VN')} tr` }, grid: { color: '#282d4f' } },
+    },
+    ...extra,
+  });
+
+  $('view-overview').insertAdjacentHTML('beforeend', `
+    <div class="smart-grid">
+      <div class="card extra-card"><h3>Điểm sức khỏe tài chính</h3>
+        <div class="score-ring" id="scoreRing"><strong id="scoreValue">–</strong></div>
+        <p id="scoreNote"></p></div>
+      <div class="card extra-card"><h3>Nên trả khoản nào trước</h3><ol id="payOrder"></ol></div>
+    </div>
+    <div class="card extra-card"><h3>Dự báo tiền phải trả 12 tháng tới</h3>
+      <p id="forecastNote"></p><div class="chart-box"><canvas id="forecastChart" role="img" aria-label="Biểu đồ tiền trả góp theo tháng"></canvas></div></div>`);
+
+  const render = () => {
+    const loans = state.loans.filter((l) => l._isValid && Number(l.remaining_terms ?? 1) > 0);
+    const income = state.mode === 'personal' ? Number(state.income) : 0;
+    const now = new Date();
+    const months = Array(12).fill(0);
+    let lastMonth = 0;
+    loans.forEach((l) => {
+      const due = new Date(`${l.due_date}T00:00:00`);
+      const start = Number.isNaN(due.getTime()) ? 0 : Math.max(0, (due.getFullYear() - now.getFullYear()) * 12 + due.getMonth() - now.getMonth());
+      const terms = Number(l.remaining_terms ?? 1);
+      for (let i = 0; i < terms && start + i < 12; i++) months[start + i] += Number(l.monthly_payment);
+      lastMonth = Math.max(lastMonth, start + terms - 1);
+    });
+    const end = new Date(now.getFullYear(), now.getMonth() + lastMonth, 1);
+    $('forecastNote').textContent = loans.length
+      ? `Nếu trả đúng hạn và không mua thêm, bạn hết nợ vào tháng ${end.getMonth() + 1}/${end.getFullYear()}.`
+      : 'Bạn không còn khoản nào phải trả.';
+    const labels = months.map((_, i) => { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); return `T${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}`; });
+    const datasets = [{ type: 'bar', label: 'Phải trả', data: months, borderRadius: 6,
+      backgroundColor: months.map((v) => (!income ? '#8b7cf0' : v > income * 0.5 ? '#ef4444' : v > income * 0.3 ? '#f59e0b' : '#10b981')) }];
+    if (income > 0) datasets.push({ type: 'line', label: 'Ngưỡng an toàn 30%', data: months.map(() => income * 0.3), borderColor: '#fbbf24', borderDash: [6, 6], pointRadius: 0 });
+    draw('forecastChart', { type: 'bar', data: { labels, datasets }, options: options() });
+
+    // Điểm = 100, trừ theo tỷ lệ nợ/thu nhập và số khoản quá hạn
+    const overdue = loans.filter((l) => l.is_overdue).length;
+    const dti = income > 0 ? (loans.reduce((s, l) => s + Number(l.monthly_payment), 0) / income) * 100 : null;
+    const score = dti === null ? null : Math.max(0, Math.round(100 - dti - overdue * 20));
+    $('scoreValue').textContent = score ?? '–';
+    $('scoreRing').style.setProperty('--score', score ?? 0);
+    $('scoreRing').style.setProperty('--ring', score >= 70 ? '#10b981' : score >= 45 ? '#f59e0b' : '#ef4444');
+    $('scoreNote').textContent = score === null ? 'Chọn chế độ Cá nhân và nhập thu nhập để chấm điểm.'
+      : overdue ? `${overdue} khoản quá hạn đang kéo điểm xuống. Hãy trả các khoản đó trước.`
+      : dti > 30 ? `Trả góp đang chiếm ${dti.toFixed(0)}% thu nhập. Tạm ngừng mua trả góp thêm.`
+      : `Trả góp chiếm ${dti.toFixed(0)}% thu nhập, trong ngưỡng an toàn.`;
+
+    const rate = (l) => Number(l.late_fee_rate || 0);
+    const order = [...loans].sort((a, b) => Number(b.is_overdue) - Number(a.is_overdue)
+      || String(a.due_date).localeCompare(String(b.due_date)) || rate(b) - rate(a)).slice(0, 5);
+    $('payOrder').replaceChildren(...order.map((l) => {
+      const li = document.createElement('li');
+      li.textContent = `${l.item_name} (${l.platform}): ${vnd(l.monthly_payment)}, ${l.is_overdue ? 'đã quá hạn' : `hạn ${String(l.due_date).split('-').reverse().join('/')}`}`;
+      return li;
+    }));
+  };
+  let timer;
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(render, 150); };
+  // script.js cập nhật thanh tỷ lệ nợ và số khoản nợ sau mỗi lần dữ liệu đổi
+  [$('dtiText'), $('navLoanCount')].forEach((el) => el && new MutationObserver(schedule).observe(el, { childList: true, characterData: true, subtree: true }));
+  schedule();
+
+  // Biểu đồ phí phạt cộng dồn, đọc từ bảng kết quả mô phỏng
+  const panel = $('simResultPanel');
+  new MutationObserver(() => {
+    const rows = [...panel.querySelectorAll('tbody tr')];
+    if (!rows.length || panel.querySelector('#penaltyChart')) return;
+    panel.insertAdjacentHTML('beforeend', '<div class="chart-box"><canvas id="penaltyChart" role="img" aria-label="Biểu đồ phí phạt cộng dồn theo kỳ"></canvas></div>');
+    const data = rows.map((r) => Number(r.cells[2].textContent.replace(/\D/g, '')));
+    draw('penaltyChart', { type: 'line', data: { labels: rows.map((_, i) => `Kỳ ${i + 1}`), datasets: [{ label: 'Phạt cộng dồn', data, borderColor: '#f87171', backgroundColor: 'rgba(248,113,113,.2)', fill: true, tension: 0.3 }] }, options: options() });
+  }).observe(panel, { childList: true });
+});
