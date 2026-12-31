@@ -136,3 +136,6 @@ body,button,input,select,textarea,.code-cell{font-family:'Be Vietnam Pro',system
 .alert-item:hover,#payOrder li:hover{translate:4px 0;transform:none;filter:brightness(1.12);box-shadow:0 10px 28px rgba(8,10,30,.45)}
 .alert-marker,.pay-rank{transition:scale .45s var(--ease)}
 .alert-item:hover .alert-marker,#payOrder li:hover .pay-rank{scale:1.1}
+
+/* Lần cập nhật ngầm sau khi Python trả kết quả: không chạy lại hiệu ứng */
+body.quiet :is(.view-section,.view-section *,.popover-body *):not(.alert-marker){animation:none!important}

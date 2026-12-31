@@ -140,7 +140,11 @@ window.addEventListener('bnpl:ready', ({ detail: { state } }) => {
     <div class="card extra-card"><h3>Dự báo tiền phải trả 12 tháng tới</h3>
       <p id="forecastNote"></p><div class="chart-box"><canvas id="forecastChart" role="img" aria-label="Biểu đồ tiền trả góp theo tháng"></canvas></div></div>`);
 
+  let lastKey = '';
   const render = () => {
+    const key = JSON.stringify([state.mode, state.income, state.loans]);
+    if (key === lastKey) return; // dữ liệu không đổi thì không vẽ lại
+    lastKey = key;
     const loans = state.loans.filter((l) => l._isValid && Number(l.remaining_terms ?? 1) > 0);
     const income = state.mode === 'personal' ? Number(state.income) : 0;
     const now = new Date();

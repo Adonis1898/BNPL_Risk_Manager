@@ -69,6 +69,7 @@
     }));
 
   function derive() {
+    document.body.classList.remove('quiet');
     const personal = state.mode === 'personal';
     const rows = state.rawLoans.map((r) => (personal ? { ...r, monthly_income_vnd: state.income } : r));
     const total = rows.filter((r) => !isPaid(r) && Number(r.monthly_payment) > 0 && Number(r.principal_amount) > 0)
@@ -96,7 +97,10 @@
     if (seq !== analyzeSeq) return;
     state.py = result;
     $('engineInfo').textContent = result ? 'Thuật toán: Python (Flask)' : 'Thuật toán: JavaScript dự phòng';
+    if (!result) return; // dữ liệu JavaScript đã hiển thị sẵn
+    document.body.classList.add('quiet');
     renderAll();
+    Object.values(window.Chart?.instances || {}).forEach((c) => { c.stop(); c.update('none'); });
   }
   const rankMap = (ids) => new Map(ids.map((id, i) => [id, i]));
 
@@ -211,11 +215,14 @@
     if (!el) return;
     const end = Number(target || 0);
     const duration = 520;
+    const from = Number(el.dataset.value || 0);
+    el.dataset.value = end;
+    if (from === end) { el.textContent = isCurrency ? fmtVnd(end) : String(Math.round(end)); return; }
     const startTime = performance.now();
     const step = (now) => {
       const p = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
-      const val = end * eased;
+      const val = from + (end - from) * eased;
       el.textContent = isCurrency ? fmtVnd(val) : String(Math.round(val));
       if (p < 1) requestAnimationFrame(step);
       else el.textContent = isCurrency ? fmtVnd(end) : String(Math.round(end));
@@ -1242,6 +1249,7 @@
   function switchView(view) {
     if (!VIEW_TITLES[view]) return;
     state.activeView = view;
+    document.body.classList.remove('quiet');
     if (location.hash.slice(1) !== view && (location.hash || view !== 'overview')) history.pushState(null, '', `#${view}`);
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === view);
