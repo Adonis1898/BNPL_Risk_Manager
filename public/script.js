@@ -1223,29 +1223,43 @@
     refreshIcons();
   }
 
+  const BANNER_ICONS = {
+    late: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
+    soon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    safe: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path class="db-tick" pathLength="1" d="m8.5 12 2.5 2.5 4.5-5"/>',
+  };
+
   function renderDueBanner() {
     let box = $('dueBanner');
     if (!box) {
-      $('view-overview').insertAdjacentHTML('afterbegin', '<div id="dueBanner" role="status"><p></p><button class="btn btn-outline" type="button">Xem các khoản này</button></div>');
+      $('view-overview').insertAdjacentHTML('afterbegin', '<div id="dueBanner" role="status"><span class="db-icon" aria-hidden="true"></span><div class="db-text"><strong></strong><p></p></div><button class="btn btn-outline" type="button"></button></div>');
       box = $('dueBanner');
       box.querySelector('button').addEventListener('click', () => {
-        const late = box.dataset.late === '1';
+        const level = box.dataset.level;
         $('resetFiltersBtn').click();
-        if (late) $('statusFilter').value = 'overdue';
-        else $('dueFilter').value = '7';
+        if (level === 'late') $('statusFilter').value = 'overdue';
+        else if (level === 'soon') $('dueFilter').value = '7';
+        else $('sortSelect').value = 'due_asc';
         switchView('loans');
       });
     }
     const open = state.loans.filter((l) => l._isValid && !isPaid(l));
     const late = open.filter((l) => l.is_overdue);
     const soon = open.filter((l) => !l.is_overdue && daysLeft(l) >= 0 && daysLeft(l) <= 7);
-    const list = late.length ? late : soon;
-    box.hidden = !list.length;
-    box.dataset.late = late.length ? '1' : '0';
-    const sum = fmtVnd(list.reduce((s, l) => s + Number(l.monthly_payment), 0));
-    box.querySelector('p').textContent = late.length
-      ? `${late.length} khoản đã quá hạn, cần trả ${sum}.`
-      : `${soon.length} khoản đến hạn trong 7 ngày tới, tổng ${sum}.`;
+    const next = open.filter((l) => !l.is_overdue && daysLeft(l) >= 0).sort((x, y) => daysLeft(x) - daysLeft(y))[0];
+    const sum = (list) => fmtVnd(list.reduce((t, l) => t + Number(l.monthly_payment), 0));
+    const level = late.length ? 'late' : soon.length ? 'soon' : 'safe';
+    const [title, note, action] = level === 'late' ? [`${late.length} khoản đã quá hạn`, `Cần trả ${sum(late)} để tránh phát sinh thêm phí phạt.`, 'Xử lý ngay']
+      : level === 'soon' ? [`${soon.length} khoản sắp đến hạn`, `Tổng ${sum(soon)} trong 7 ngày tới.`, 'Xem các khoản này']
+      : ['Không có khoản quá hạn', next ? `Kỳ gần nhất còn ${daysLeft(next)} ngày: ${next.item_name}, ${fmtVnd(next.monthly_payment)}.` : 'Hiện chưa có kỳ nào cần trả.', 'Xem lịch trả'];
+    if (box.dataset.key === level + title + note) return; // không đổi thì không chạy lại hiệu ứng
+    box.dataset.key = level + title + note;
+    box.dataset.level = level;
+    box.querySelector('.db-icon').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${BANNER_ICONS[level]}</svg>`;
+    box.querySelector('strong').textContent = title;
+    box.querySelector('p').textContent = note;
+    box.querySelector('button').textContent = action;
+    box.querySelector('button').hidden = !open.length;
   }
 
   function switchView(view) {

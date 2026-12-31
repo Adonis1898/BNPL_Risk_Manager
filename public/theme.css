@@ -78,15 +78,11 @@ tbody tr:hover{background:rgba(139,156,255,.1)}
 th[aria-sort=ascending] .th-sort::after{content:"↑";opacity:1;color:#22d3ee}
 th[aria-sort=descending] .th-sort::after{content:"↓";opacity:1;color:#22d3ee}
 #loanTabs .tab-btn[data-count]::after{content:attr(data-count);margin-left:6px;padding:1px 7px;border-radius:99px;font-size:11px;background:var(--coral-soft);font-variant-numeric:tabular-nums}
-#dueBanner{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px;padding:14px 18px;border-radius:14px;border:1px solid #f59e0b;background:rgba(245,158,11,.12);color:#fde68a}
-#dueBanner[data-late="1"]{border-color:#f87171;background:rgba(248,113,113,.12);color:#fecaca}
-#dueBanner[hidden]{display:none}
-#dueBanner p{margin:0;font-weight:700}
 #undoBar{position:fixed;left:50%;translate:-50% 0;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:9999;display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100vw - 24px);padding:10px 12px 10px 18px;border-radius:14px;background:var(--bg-subtle);border:1px solid var(--border-strong);box-shadow:var(--shadow-hover);color:#fff}
 @media (prefers-reduced-motion:no-preference){
   .modal-overlay:not([hidden]){animation:fadeIn .2s}
   .modal-overlay:not([hidden])>*{animation:viewIn .3s cubic-bezier(.2,.8,.2,1)}
-  .popover-panel:not([hidden]),#dueBanner,#undoBar{animation:fadeIn .25s}
+  .popover-panel:not([hidden]),#undoBar{animation:fadeIn .25s}
 }
 @keyframes fadeIn{from{opacity:0}}
 @media print{#undoBar,#dueBanner{display:none}}
@@ -169,9 +165,43 @@ body.quiet :is(.view-section,.view-section *,.popover-body *):not(.alert-marker)
 
 /* Đổi chế độ: các khối trượt lên lần lượt */
 @media (prefers-reduced-motion:no-preference){
-  body.entering .view-section.active>:not(#dueBanner){animation:enterUp .6s var(--ease) backwards}
+  body.entering .view-section.active>*{animation:enterUp .6s var(--ease) backwards}
   body.entering .view-section.active>:nth-child(3){animation-delay:.09s}
   body.entering .view-section.active>:nth-child(4){animation-delay:.18s}
   body.entering .view-section.active>:nth-child(n+5){animation-delay:.27s}
 }
 @keyframes enterUp{from{opacity:0;translate:0 26px}}
+
+/* ===== Bảng trạng thái hạn trả: quá hạn / sắp hạn / an toàn ===== */
+#dueBanner{--c:#34d399;position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-bottom:16px;padding:18px 20px;border-radius:var(--r-card);border:1px solid color-mix(in srgb,var(--c) 45%,var(--line));background:linear-gradient(100deg,color-mix(in srgb,var(--c) 20%,transparent),transparent 65%),var(--surface);box-shadow:0 10px 32px color-mix(in srgb,var(--c) 14%,transparent);transition:border-color .5s var(--ease),box-shadow .5s var(--ease),translate .5s var(--ease)}
+#dueBanner[data-level=soon]{--c:#fbbf24}
+#dueBanner[data-level=late]{--c:#f87171}
+#dueBanner:hover{translate:0 -2px;border-color:var(--c);box-shadow:0 16px 40px color-mix(in srgb,var(--c) 26%,transparent)}
+#dueBanner::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.db-icon{position:relative;flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:14px;color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent)}
+.db-icon svg{width:26px;height:26px}
+.db-icon::after{content:"";position:absolute;inset:0;border-radius:inherit;border:2px solid var(--c);opacity:0;pointer-events:none}
+.db-text{flex:1;min-width:200px}
+.db-text strong{display:block;font-size:17px;color:#fff;letter-spacing:-.01em}
+.db-text p{margin:4px 0 0;font-size:13.5px;line-height:1.5;color:#c3c7e0}
+#dueBanner .btn{border-color:color-mix(in srgb,var(--c) 55%,transparent);color:#fff;background:color-mix(in srgb,var(--c) 16%,transparent)}
+#dueBanner .btn:hover{background:color-mix(in srgb,var(--c) 32%,transparent)}
+@media (prefers-reduced-motion:no-preference){
+  [data-level=late] .db-icon::after{animation:dbRing 1.8s cubic-bezier(.2,.6,.3,1) infinite}
+  [data-level=soon] .db-icon::after{animation:dbRing 2.8s cubic-bezier(.2,.6,.3,1) infinite}
+  [data-level=safe] .db-icon::after{animation:dbRing 4.5s cubic-bezier(.2,.6,.3,1) infinite}
+  #dueBanner::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 40%,color-mix(in srgb,var(--c) 16%,transparent) 50%,transparent 60%);translate:-100% 0;animation:dbSheen 6s ease-in-out infinite}
+  #dueBanner[data-level=late]::after{animation-duration:3.6s}
+  .db-tick{stroke-dasharray:1;animation:dbDraw .9s .35s var(--ease) backwards}
+}
+@keyframes dbRing{0%{opacity:.8;scale:1}70%,100%{opacity:0;scale:1.45}}
+@keyframes dbSheen{0%,45%{translate:-100% 0}80%,100%{translate:100% 0}}
+@keyframes dbDraw{from{stroke-dashoffset:1}}
+
+/* ===== Chuyển động mềm hơn ===== */
+.kpi-card,.platform-card{transition:transform .35s var(--ease),border-color .35s var(--ease),box-shadow .35s var(--ease),translate .5s var(--ease),opacity .5s}
+@media (prefers-reduced-motion:no-preference){
+  .view-section.active{animation-duration:.6s;animation-timing-function:var(--ease)}
+  :is(.alert-item,#payOrder li,#loansTableBody tr){animation-duration:.6s}
+}
+@media print{#dueBanner{display:none}}
