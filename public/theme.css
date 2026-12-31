@@ -1,0 +1,47 @@
+/* Giao diện "Aurora": màu mới + chuyển động. Xóa 2 dòng nạp trong index.html để quay lại giao diện cũ */
+:root{
+  --bg-app:#070a16;--bg-surface:#10162b;--bg-subtle:#19213d;--border:#232d52;--border-strong:#35427a;
+  --coral:#8b9cff;--coral-hover:#b9c3ff;--coral-soft:#1d2452;--coral-border:#4655b0;
+  --coral-gradient:linear-gradient(135deg,#0891b2 0%,#6366f1 50%,#d946ef 100%);
+  --shadow-hover:0 18px 44px rgba(99,102,241,.32);
+}
+body{background:var(--bg-app)}
+body::before,body::after{content:"";position:fixed;width:55vmax;height:55vmax;border-radius:50%;pointer-events:none;z-index:0;opacity:.2;background:radial-gradient(closest-side,#22d3ee,transparent);top:-22vmax;right:-15vmax}
+body::after{background:radial-gradient(closest-side,#d946ef,transparent);top:auto;right:auto;bottom:-25vmax;left:-10vmax}
+.app-shell,body>main,body>div:not(.modal-overlay):not([class*="toast"]){position:relative;z-index:1}
+.card,.kpi-card{background-image:linear-gradient(160deg,rgba(255,255,255,.045),transparent 45%);min-width:0}
+.card{transition:border-color .25s,box-shadow .25s,translate .6s cubic-bezier(.2,.8,.2,1),opacity .6s}
+.card:hover{border-color:var(--border-strong);box-shadow:var(--shadow-hover)}
+.kpi-featured{background-image:var(--coral-gradient);background-size:220% 220%}
+.kpi-value{font-variant-numeric:tabular-nums}
+/* sửa bảng bị tràn mép phải */
+.overview-bottom-grid,.overview-charts-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.overview-bottom-grid>*,.overview-charts-grid>*{min-width:0;overflow-x:auto}
+.btn{position:relative;overflow:hidden}
+.btn:active{scale:.96}
+.btn-coral{background-image:var(--coral-gradient);background-size:200% 100%;transition:background-position .4s,box-shadow .3s,scale .15s}
+.btn-coral:hover{background-position:100% 0;box-shadow:0 10px 30px rgba(99,102,241,.5)}
+.btn::before{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;transform:skewX(-20deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),transparent);pointer-events:none}
+.btn:hover::before{left:130%;transition:left .6s}
+.nav-item{transition:background .25s,color .2s,translate .2s}
+.nav-item:hover{translate:4px 0}
+.nav-item.active{background:linear-gradient(90deg,rgba(34,211,238,.18),rgba(217,70,239,.16))}
+tbody tr{transition:background .2s}
+tbody tr:hover{background:rgba(139,156,255,.1)}
+.reveal{opacity:0;translate:0 28px}
+@media (prefers-reduced-motion:no-preference){
+  body::before{animation:drift 18s ease-in-out infinite alternate}
+  body::after{animation:drift 23s ease-in-out infinite alternate-reverse}
+  .kpi-featured{animation:flow 8s ease-in-out infinite alternate}
+  .view-section.active{animation:viewIn .45s cubic-bezier(.2,.8,.2,1)}
+  .alert-item,#payOrder li,#loansTableBody tr{animation:slideIn .45s both}
+  :is(.alert-item,#payOrder li,#loansTableBody tr):nth-child(2){animation-delay:.07s}
+  :is(.alert-item,#payOrder li,#loansTableBody tr):nth-child(3){animation-delay:.14s}
+  :is(.alert-item,#payOrder li,#loansTableBody tr):nth-child(n+4){animation-delay:.21s}
+}
+@keyframes drift{to{translate:-12vmax 10vmax;scale:1.2}}
+@keyframes flow{to{background-position:100% 100%}}
+@keyframes viewIn{from{opacity:0;translate:0 14px}}
+@keyframes slideIn{from{opacity:0;translate:-18px 0}}
+#scrollBar{position:fixed;top:0;left:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--coral-gradient);z-index:9998}
+@media print{body::before,body::after,#scrollBar{display:none}.reveal{opacity:1;translate:none}}
