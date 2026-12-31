@@ -34,7 +34,7 @@ tbody tr:hover{background:rgba(139,156,255,.1)}
   body::after{animation:drift 23s ease-in-out infinite alternate-reverse}
   .kpi-featured{animation:flow 8s ease-in-out infinite alternate}
   .view-section.active{animation:viewIn .45s cubic-bezier(.2,.8,.2,1)}
-  .alert-item,#payOrder li,#loansTableBody tr{animation:slideIn .45s both}
+  .alert-item,#payOrder li,#loansTableBody tr{animation:slideIn .45s cubic-bezier(.2,.8,.2,1) backwards}
   :is(.alert-item,#payOrder li,#loansTableBody tr):nth-child(2){animation-delay:.07s}
   :is(.alert-item,#payOrder li,#loansTableBody tr):nth-child(3){animation-delay:.14s}
   :is(.alert-item,#payOrder li,#loansTableBody tr):nth-child(n+4){animation-delay:.21s}
@@ -130,3 +130,9 @@ body,button,input,select,textarea,.code-cell{font-family:'Be Vietnam Pro',system
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 @keyframes grow{from{width:0}}
+
+/* Rê chuột mượt cho "Cảnh báo cần chú ý", trang cảnh báo và "Nên trả khoản nào trước" */
+.alert-item,#payOrder li{transition:translate .45s var(--ease),box-shadow .45s var(--ease),border-color .35s ease,filter .35s ease}
+.alert-item:hover,#payOrder li:hover{translate:4px 0;transform:none;filter:brightness(1.12);box-shadow:0 10px 28px rgba(8,10,30,.45)}
+.alert-marker,.pay-rank{transition:scale .45s var(--ease)}
+.alert-item:hover .alert-marker,#payOrder li:hover .pay-rank{scale:1.1}
