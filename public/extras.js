@@ -178,9 +178,18 @@ window.addEventListener('bnpl:ready', ({ detail: { state } }) => {
     const rate = (l) => Number(l.late_fee_rate || 0);
     const order = [...loans].sort((a, b) => Number(b.is_overdue) - Number(a.is_overdue)
       || String(a.due_date).localeCompare(String(b.due_date)) || rate(b) - rate(a)).slice(0, 5);
-    $('payOrder').replaceChildren(...order.map((l) => {
+    $('payOrder').replaceChildren(...order.map((l, i) => {
       const li = document.createElement('li');
-      li.textContent = `${l.item_name} (${l.platform}): ${vnd(l.monthly_payment)}, ${l.is_overdue ? 'đã quá hạn' : `hạn ${String(l.due_date).split('-').reverse().join('/')}`}`;
+      const days = Math.round((new Date(`${l.due_date}T00:00:00`) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+      const level = l.is_overdue || days < 0 ? 'late' : days <= 14 ? 'soon' : 'ok';
+      const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+      const info = el('div', 'pay-info', '');
+      info.append(el('b', '', l.item_name), el('small', '', `${l.platform} • hạn ${String(l.due_date).split('-').reverse().join('/')}`));
+      const money = el('div', 'pay-money', '');
+      money.append(el('b', '', vnd(l.monthly_payment)),
+        el('span', 'pay-chip', level === 'late' ? 'Quá hạn' : days === 0 ? 'Hôm nay' : Number.isFinite(days) ? `Còn ${days} ngày` : 'Chưa rõ hạn'));
+      li.className = level;
+      li.append(el('span', 'pay-rank', i + 1), info, money);
       return li;
     }));
   };
