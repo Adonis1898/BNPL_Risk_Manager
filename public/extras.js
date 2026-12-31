@@ -167,6 +167,34 @@ window.addEventListener('bnpl:ready', ({ detail: { state } }) => {
     if (income > 0) datasets.push({ type: 'line', label: 'Ngưỡng an toàn 30%', data: months.map(() => income * 0.3), borderColor: '#fbbf24', borderDash: [6, 6], pointRadius: 0 });
     draw('forecastChart', { type: 'bar', data: { labels, datasets }, options: options() });
 
+    // Hai biểu đồ đường: số còn phải trả và tỷ lệ nợ (hoặc số đã trả cộng dồn)
+    if (!$('trendGrid')) {
+      const card = (id, title) => `<div class="card extra-card"><h3 id="${id}Title">${title}</h3><div class="trend-box"><canvas id="${id}" role="img" aria-labelledby="${id}Title"></canvas></div></div>`;
+      $('forecastChart').closest('.card').insertAdjacentHTML('afterend', `<div id="trendGrid">${card('remainChart', 'Số tiền còn phải trả')}${card('ratioChart', 'Tỷ lệ nợ 12 tháng tới')}</div>`);
+    }
+    let rest = loans.reduce((s, l) => s + Number(l.monthly_payment) * Number(l.remaining_terms ?? 1), 0);
+    const total = rest;
+    const remain = months.map((v) => (rest = Math.max(0, rest - v)));
+    const line = (label, data, color, extra) => ({ label, data, borderColor: color, backgroundColor: `${color}2e`, borderWidth: 3, cubicInterpolationMode: 'monotone', pointRadius: 3, pointHoverRadius: 7, pointBackgroundColor: color, ...extra });
+    const trend = (id, lines, format) => {
+      const o = options();
+      o.maintainAspectRatio = false;
+      o.interaction = { mode: 'index', intersect: false };
+      o.scales = { ...o.scales, y: { ...o.scales?.y, beginAtZero: true, ticks: { ...o.scales?.y?.ticks, callback: format } } };
+      o.plugins = { ...o.plugins, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${format(c.parsed.y)}` } } };
+      draw(id, { type: 'line', data: { labels, datasets: lines }, options: o });
+    };
+    const money = (v) => (v >= 1e6 ? `${+(v / 1e6).toFixed(1)} tr` : vnd(v));
+    trend('remainChart', [line('Còn phải trả sau tháng này', remain, '#22d3ee', { fill: true })], money);
+    if (income > 0) {
+      $('ratioChartTitle').textContent = 'Tỷ lệ nợ 12 tháng tới';
+      const flat = (label, v, color) => line(label, months.map(() => v), color, { borderDash: [6, 6], borderWidth: 2, pointRadius: 0, tension: 0 });
+      trend('ratioChart', [line('Tỷ lệ nợ', months.map((v) => +((v / income) * 100).toFixed(1)), '#a78bfa', { fill: true }), flat('Cảnh báo 30%', 30, '#fbbf24'), flat('Báo động 50%', 50, '#f87171')], (v) => `${v}%`);
+    } else {
+      $('ratioChartTitle').textContent = 'Số tiền đã trả cộng dồn';
+      trend('ratioChart', [line('Đã trả', remain.map((v) => total - v), '#34d399', { fill: true })], money);
+    }
+
     // Điểm = 100, trừ theo tỷ lệ nợ/thu nhập và số khoản quá hạn
     const overdue = loans.filter((l) => l.is_overdue).length;
     const dti = income > 0 ? (loans.reduce((s, l) => s + Number(l.monthly_payment), 0) / income) * 100 : null;
