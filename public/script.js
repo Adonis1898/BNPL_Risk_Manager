@@ -237,12 +237,22 @@
     return errs;
   }
 
+  // Số kỳ đang trễ: lấy số lớn hơn giữa dữ liệu khai báo và số ngày hạn đã trôi qua
+  function overdueCount(l) {
+    if (!isOverdue(l)) return 0;
+    const base = parseDateSafe(l.due_date);
+    const terms = Number(l.remaining_terms ?? l.total_terms ?? 3);
+    let past = 0;
+    while (base && past < terms && isoLocal(addMonths(base, past, l.anchor_day)) < todayIso()) past++;
+    return Math.min(terms, Math.max(1, past, Number(l.overdue_periods) || 0));
+  }
+
   function estimateLateFee(item) {
     if (isPaid(item)) return 0;
     const fixed = Number(item.late_fee_fixed || 0);
     const payment = Number(item.monthly_payment || 0);
     const rate = Number(item.late_fee_rate ?? 0.05);
-    const periods = Math.max(1, Number(item.overdue_periods || 1));
+    const periods = Math.max(1, overdueCount(item));
     return (fixed + payment * rate) * periods;
   }
 
@@ -381,7 +391,7 @@
           category: 'overdue',
           badgeLevel: 'red',
           statusLabel: 'Quá hạn',
-          riskLabel: `Trễ ${Math.max(1, Number(l.overdue_periods || 1))} kỳ`,
+          riskLabel: `Trễ ${Math.max(1, overdueCount(l))} kỳ`,
           dueTs: l._dueTs,
           monthly: Number(l.monthly_payment || 0),
           diffDays,
@@ -1355,6 +1365,7 @@
     const terms = Number(loan.remaining_terms ?? loan.total_terms ?? 3);
     const base = parseDateSafe(loan.due_date) || new Date();
     let rows = '';
+    const late = overdueCount(loan);
     for (let i = 0; i < terms; i++) {
       const d = addMonths(base, i, loan.anchor_day);
       rows += `
@@ -1362,7 +1373,7 @@
           <td class="code-cell">Kỳ ${i + 1}</td>
           <td class="num">${isoLocal(d)}</td>
           <td class="num">${fmtVnd(loan.monthly_payment)}</td>
-          <td>${renderStatusBadge(i === 0 && loan.is_overdue ? 'red' : 'neutral', i === 0 && loan.is_overdue ? 'Đã quá hạn' : 'Dự kiến')}</td>
+          <td>${renderStatusBadge(i < late ? 'red' : 'neutral', i < late ? 'Đã quá hạn' : 'Dự kiến')}</td>
         </tr>`;
     }
     $('scheduleModalBody').innerHTML = `
@@ -1531,6 +1542,7 @@
         btn.classList.add('active');
         state.chartMetric = btn.dataset.metric;
         renderOverview(computeAnalytics());
+        refreshIcons();
       });
     });
 
