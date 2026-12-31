@@ -106,10 +106,34 @@
     derive();
     renderAll();
   }
+  const daysLeft = (l) => Math.round((new Date(`${l.due_date}T00:00:00`) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+
+  let undoTimer;
+  function offerUndo(message) {
+    const before = JSON.stringify(state.rawLoans);
+    const mode = state.mode;
+    document.getElementById('undoBar')?.remove();
+    clearTimeout(undoTimer);
+    const bar = Object.assign(document.createElement('div'), { id: 'undoBar' });
+    bar.setAttribute('role', 'status');
+    const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-outline', textContent: 'Hoàn tác' });
+    btn.addEventListener('click', () => {
+      bar.remove();
+      if (state.mode !== mode) return;
+      state.rawLoans = JSON.parse(before);
+      commit();
+      toast('Đã hoàn tác.', 'success');
+    });
+    bar.append(Object.assign(document.createElement('span'), { textContent: message }), btn);
+    document.body.appendChild(bar);
+    undoTimer = setTimeout(() => bar.remove(), 8000);
+  }
+
   function markPaid(id) {
     const l = state.rawLoans.find((x) => x.id === id);
     if (!l || isPaid(l)) return;
     const due = parseDateSafe(l.due_date) || new Date();
+    offerUndo(`Đã ghi nhận thanh toán ${id}.`);
     l.anchor_day = l.anchor_day || due.getDate();
     l.remaining_terms = Math.max(0, Number(l.remaining_terms ?? 1) - 1);
     l.principal_amount = l.remaining_terms ? Math.max(0, Number(l.principal_amount) - Number(l.monthly_payment)) : 0;
@@ -794,6 +818,8 @@
       if (status === 'ontime' && (!l._isValid || l.is_overdue)) return false;
       if (status === 'invalid' && l._isValid) return false;
       if (risk !== 'all' && l._riskLevel !== risk) return false;
+      const due = $('dueFilter').value;
+      if (due !== 'all' && !(!isPaid(l) && daysLeft(l) >= 0 && daysLeft(l) <= Number(due))) return false;
 
       if (q) {
         const hay = `${l.id} ${l.item_name} ${l.platform} ${l.category}`.toLowerCase();
@@ -839,6 +865,18 @@
   function renderLoansTable() {
     const filtered = getFilteredLoans();
     const total = filtered.length;
+    const counts = {
+      all: state.loans.length,
+      overdue: state.loans.filter((l) => l.is_overdue).length,
+      warning: state.loans.filter((l) => l._isValid && ['yellow', 'red'].includes(l._riskLevel)).length,
+      safe: state.loans.filter((l) => l._riskLevel === 'green').length,
+      invalid: state.loans.filter((l) => !l._isValid).length,
+    };
+    document.querySelectorAll('#loanTabs .tab-btn').forEach((b) => { b.dataset.count = counts[b.dataset.tab]; });
+    const sort = $('sortSelect').value;
+    document.querySelectorAll('#loansTable th[data-sort]').forEach((th) => {
+      th.setAttribute('aria-sort', !th.dataset.sort.split(' ').includes(sort) ? 'none' : sort.endsWith('asc') ? 'ascending' : 'descending');
+    });
     const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
     if (state.page > totalPages) state.page = totalPages;
 
@@ -878,7 +916,7 @@
         </td>
       </tr>`).join('');
 
-    $('tableCountInfo').textContent = `Hiển thị ${start + 1}–${Math.min(start + pageItems.length, total)} trên tổng ${total} khoản nợ`;
+    $('tableCountInfo').textContent = `Hiển thị ${start + 1}–${Math.min(start + pageItems.length, total)} trên tổng ${total} khoản nợ • Trả/tháng: ${fmtVnd(filtered.reduce((s, l) => s + (l._isValid && !isPaid(l) ? Number(l.monthly_payment) : 0), 0))}`;
 
     // Pagination buttons
     let pagHtml = `<button class="page-btn" data-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>‹</button>`;
@@ -1152,6 +1190,7 @@
   }
 
   function renderAll() {
+    renderDueBanner();
     setStatusUI();
     renderGauge();
     const analytics = computeAnalytics();
@@ -1165,9 +1204,35 @@
     refreshIcons();
   }
 
+  function renderDueBanner() {
+    let box = $('dueBanner');
+    if (!box) {
+      $('view-overview').insertAdjacentHTML('afterbegin', '<div id="dueBanner" role="status"><p></p><button class="btn btn-outline" type="button">Xem các khoản này</button></div>');
+      box = $('dueBanner');
+      box.querySelector('button').addEventListener('click', () => {
+        const late = box.dataset.late === '1';
+        $('resetFiltersBtn').click();
+        if (late) $('statusFilter').value = 'overdue';
+        else $('dueFilter').value = '7';
+        switchView('loans');
+      });
+    }
+    const open = state.loans.filter((l) => l._isValid && !isPaid(l));
+    const late = open.filter((l) => l.is_overdue);
+    const soon = open.filter((l) => !l.is_overdue && daysLeft(l) >= 0 && daysLeft(l) <= 7);
+    const list = late.length ? late : soon;
+    box.hidden = !list.length;
+    box.dataset.late = late.length ? '1' : '0';
+    const sum = fmtVnd(list.reduce((s, l) => s + Number(l.monthly_payment), 0));
+    box.querySelector('p').textContent = late.length
+      ? `${late.length} khoản đã quá hạn, cần trả ${sum}.`
+      : `${soon.length} khoản đến hạn trong 7 ngày tới, tổng ${sum}.`;
+  }
+
   function switchView(view) {
     if (!VIEW_TITLES[view]) return;
     state.activeView = view;
+    if (location.hash.slice(1) !== view && (location.hash || view !== 'overview')) history.pushState(null, '', `#${view}`);
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === view);
     });
@@ -1338,13 +1403,13 @@
   }
 
   /* ---------- EXPORT HELPERS ---------- */
-  function exportCsv() {
+  function exportCsv(list = state.loans) {
     const header = ['Ma', 'Ten mon do', 'Nen tang', 'Nhom SP', 'Du no goc', 'Tra moi thang', 'Thu nhap thang', 'Ngay den han', 'Trang thai', 'DTI (%)', 'Muc rui ro', 'Phi phat uoc tinh'];
-    const rows = state.loans.map((l) => [
+    const rows = list.map((l) => [
       l.id, l.item_name, l.platform, l.category,
       l.principal_amount, l.monthly_payment, l.monthly_income_vnd, l.due_date,
       l._statusText, l._dti === null ? '' : l._dti.toFixed(1), l._riskLabel, l._lateFee,
-    ].map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','));
+    ].map((c) => `"${String(c ?? '').replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`).join(','));
     const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
@@ -1397,8 +1462,8 @@
     state.hasSessionEdits = false;
     derive();
     $('loadingSkeleton').hidden = true;
-    $(`view-${state.activeView}`).hidden = false;
-    renderAll();
+    const fromHash = location.hash.slice(1);
+    switchView(VIEW_TITLES[fromHash] ? fromHash : state.activeView);
     if (showToast) toast('Đã đồng bộ lại dữ liệu gốc.', 'info');
   }
 
@@ -1481,7 +1546,7 @@
       });
     });
 
-    ['tableSearch', 'platformFilter', 'statusFilter', 'riskFilter', 'sortSelect'].forEach((id) => {
+    ['tableSearch', 'platformFilter', 'statusFilter', 'riskFilter', 'dueFilter', 'sortSelect'].forEach((id) => {
       $(id).addEventListener('input', () => {
         state.page = 1;
         renderLoansTable();
@@ -1503,6 +1568,7 @@
       $('platformFilter').value = 'all';
       $('statusFilter').value = 'all';
       $('riskFilter').value = 'all';
+      $('dueFilter').value = 'all';
       state.loanTab = 'all';
       document.querySelectorAll('#loanTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'all'));
       state.page = 1;
@@ -1637,6 +1703,7 @@
     $('cancelDeleteBtn').addEventListener('click', closeDelete);
     $('confirmDeleteBtn').addEventListener('click', () => {
       if (!state.deletingLoanId) return;
+      offerUndo(`Đã xóa khoản ${state.deletingLoanId}.`);
       state.rawLoans = state.rawLoans.filter((x) => x.id !== state.deletingLoanId);
       toast(`Đã xóa khoản ${state.deletingLoanId} khỏi phiên.`, 'info');
       closeDelete();
@@ -1658,8 +1725,8 @@
     });
 
     // Exports & Print
-    $('exportCsvBtn').addEventListener('click', exportCsv);
-    $('reportExportCsvBtn').addEventListener('click', exportCsv);
+    $('exportCsvBtn').addEventListener('click', () => exportCsv(getFilteredLoans()));
+    $('reportExportCsvBtn').addEventListener('click', () => exportCsv());
     $('reportExportJsonBtn').addEventListener('click', exportJson);
     $('printReportBtn').addEventListener('click', () => window.print());
 
@@ -1692,6 +1759,14 @@
       state.page = Math.max(1, state.page + step);
       renderLoansTable();
       refreshIcons();
+    });
+    window.addEventListener('popstate', () => switchView(location.hash.slice(1) || 'overview'));
+    document.querySelector('#loansTable thead').addEventListener('click', (e) => {
+      const th = e.target.closest('th[data-sort]');
+      if (!th) return;
+      const [first, second = first] = th.dataset.sort.split(' ');
+      $('sortSelect').value = $('sortSelect').value === first ? second : first;
+      $('sortSelect').dispatchEvent(new Event('input'));
     });
     window.dispatchEvent(new CustomEvent('bnpl:ready', { detail: { state, commit, toast, addMonths } }));
     $('checkApiBtn').addEventListener('click', async () => {
