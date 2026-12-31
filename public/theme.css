@@ -141,11 +141,11 @@ body,button,input,select,textarea,.code-cell{font-family:'Be Vietnam Pro',system
 body.quiet :is(.view-section,.view-section *,.popover-body *):not(.alert-marker){animation:none!important}
 
 /* ===== Giao diện gọn: bỏ chú thích thừa ===== */
-#view-overview :is(.hero-eyebrow,.hero-heading,.hero-sub,.kpi-foot,.help-tip),
+#view-overview :is(.hero-intro,.kpi-foot,.help-tip),
 .card-header p:not([id]){display:none}
-#view-overview .hero-actions{margin-left:auto}
-/* Bảng ưu tiên: bỏ cột DTI (đã có ở thanh trên) để không bị cắt chữ */
-#view-overview .data-table tr>:nth-child(4){display:none}
+/* Bảng ưu tiên: đủ 5 cột, nhãn trạng thái được xuống dòng */
+#view-overview .data-table td:nth-child(5) *{white-space:normal}
+#view-overview .data-table td:nth-child(3){white-space:nowrap}
 #view-overview .data-table :is(th,td){padding-left:8px;padding-right:8px}
 /* Bảng khoản nợ: nút thao tác luôn nhìn thấy */
 #loansTable :is(th,td){padding-left:10px;padding-right:10px}
@@ -166,3 +166,6 @@ body.quiet :is(.view-section,.view-section *,.popover-body *):not(.alert-marker)
   #loansTable .row-actions{gap:2px}
   #loansTable .row-btn{width:28px;height:28px}
 }
+
+/* Chuyển chế độ */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.4s;animation-timing-function:var(--ease)}

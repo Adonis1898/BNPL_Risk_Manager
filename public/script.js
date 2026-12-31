@@ -1812,6 +1812,17 @@
     });
   }
 
+  // Đổi chế độ: mờ chéo từ màn hình cũ sang màn hình mới đã vẽ xong
+  function switchMode() {
+    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return loadData(false);
+    return document.startViewTransition(async () => {
+      await loadData(false);
+      await new Promise((done) => setTimeout(done, 200)); // chờ danh sách và biểu đồ dự báo vẽ xong
+      document.body.classList.add('quiet');
+      Object.values(window.Chart?.instances || {}).forEach((c) => { c.stop(); c.update('none'); });
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     state.mode = store.get('bnpl_mode', 'personal');
     state.income = store.get('bnpl_income', 10000000);
@@ -1834,7 +1845,7 @@
       <small id="engineInfo"></small></section>`);
     const sync = () => { $('modeSelect').value = state.mode; $('incomeInput').value = state.income; $('incomeBox').hidden = state.mode !== 'personal'; };
     sync();
-    $('modeSelect').addEventListener('change', (e) => { state.mode = e.target.value; state.page = 1; store.set('bnpl_mode', state.mode); sync(); fillExtra($('simForm'), {}); loadData(false); });
+    $('modeSelect').addEventListener('change', (e) => { state.mode = e.target.value; state.page = 1; store.set('bnpl_mode', state.mode); sync(); fillExtra($('simForm'), {}); switchMode(); });
     $('incomeInput').addEventListener('change', (e) => { state.income = Math.max(0, Number(e.target.value) || 0); if (!state.income) toast('Thu nhập phải lớn hơn 0.', 'warning'); store.set('bnpl_income', state.income); fillExtra($('simForm'), {}); derive(); renderAll(); });
     Object.assign(VIEW_TITLES, { about: 'Giới thiệu', guide: 'Hướng dẫn sử dụng' });
     bindEvents();
