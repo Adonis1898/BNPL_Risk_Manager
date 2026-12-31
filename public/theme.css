@@ -69,3 +69,24 @@ tbody tr:hover{background:rgba(139,156,255,.1)}
 .pay-money{display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap;color:#fff}
 .pay-chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent)}
 .dti-bar .dti-scale span:nth-child(2){transform:translateX(-90%)}
+
+/* Sắp xếp cột, số đếm tab, cảnh báo hạn, hoàn tác */
+.th-sort{all:unset;cursor:pointer;display:inline-flex;gap:6px}
+.th-sort:focus-visible{outline:2px solid #22d3ee;outline-offset:3px}
+.th-sort::after{content:"↕";opacity:.35;transition:opacity .2s}
+.th-sort:hover::after{opacity:1}
+th[aria-sort=ascending] .th-sort::after{content:"↑";opacity:1;color:#22d3ee}
+th[aria-sort=descending] .th-sort::after{content:"↓";opacity:1;color:#22d3ee}
+#loanTabs .tab-btn[data-count]::after{content:attr(data-count);margin-left:6px;padding:1px 7px;border-radius:99px;font-size:11px;background:var(--coral-soft);font-variant-numeric:tabular-nums}
+#dueBanner{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px;padding:14px 18px;border-radius:14px;border:1px solid #f59e0b;background:rgba(245,158,11,.12);color:#fde68a}
+#dueBanner[data-late="1"]{border-color:#f87171;background:rgba(248,113,113,.12);color:#fecaca}
+#dueBanner[hidden]{display:none}
+#dueBanner p{margin:0;font-weight:700}
+#undoBar{position:fixed;left:50%;translate:-50% 0;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:9999;display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100vw - 24px);padding:10px 12px 10px 18px;border-radius:14px;background:var(--bg-subtle);border:1px solid var(--border-strong);box-shadow:var(--shadow-hover);color:#fff}
+@media (prefers-reduced-motion:no-preference){
+  .modal-overlay:not([hidden]){animation:fadeIn .2s}
+  .modal-overlay:not([hidden])>*{animation:viewIn .3s cubic-bezier(.2,.8,.2,1)}
+  .popover-panel:not([hidden]),#dueBanner,#undoBar{animation:fadeIn .25s}
+}
+@keyframes fadeIn{from{opacity:0}}
+@media print{#undoBar,#dueBanner{display:none}}
