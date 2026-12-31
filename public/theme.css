@@ -45,3 +45,27 @@ tbody tr:hover{background:rgba(139,156,255,.1)}
 @keyframes slideIn{from{opacity:0;translate:-18px 0}}
 #scrollBar{position:fixed;top:0;left:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--coral-gradient);z-index:9998}
 @media print{body::before,body::after,#scrollBar{display:none}.reveal{opacity:1;translate:none}}
+
+/* Sửa vệt hồng ở mép nút: dải màu phải phủ cả phần viền */
+.btn-coral,.kpi-featured{background-origin:border-box;border-color:transparent}
+#engineInfo{display:none}
+
+/* Khung chế độ và thu nhập */
+.dti-controls{gap:16px}
+.dti-controls label{gap:8px;font-size:13px;font-weight:700;letter-spacing:.02em;color:#c7d2fe}
+.dti-bar .dti-controls select,.dti-bar .dti-controls input{height:48px;font-size:17px;font-weight:700;color:#fff;background-color:#1b2350;border:1.5px solid #5565c9;border-radius:14px;padding:0 16px;box-shadow:0 6px 18px rgba(99,102,241,.22);transition:border-color .2s,box-shadow .2s}
+.dti-bar .dti-controls select:hover,.dti-bar .dti-controls input:hover{border-color:#22d3ee}
+.dti-bar .dti-controls select:focus,.dti-bar .dti-controls input:focus{border-color:#22d3ee;box-shadow:0 0 0 4px rgba(34,211,238,.22);outline:none}
+
+/* Bảng nên trả khoản nào trước */
+#payOrder{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:10px;line-height:1.4}
+#payOrder li{--c:#34d399;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-left:4px solid var(--c);border-radius:14px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 14%,transparent),transparent 70%);transition:translate .2s,border-color .2s}
+#payOrder li:hover{translate:4px 0;border-color:var(--c)}
+#payOrder li.soon{--c:#fbbf24}#payOrder li.late{--c:#f87171}
+.pay-rank{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:var(--coral-gradient)}
+.pay-info{flex:1;min-width:0;display:flex;flex-direction:column}
+.pay-info b{color:#fff;overflow-wrap:anywhere}
+.pay-info small{color:var(--text-muted)}
+.pay-money{display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap;color:#fff}
+.pay-chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent)}
+.dti-bar .dti-scale span:nth-child(2){transform:translateX(-90%)}
