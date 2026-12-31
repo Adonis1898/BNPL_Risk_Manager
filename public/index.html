@@ -12,7 +12,6 @@
   <link rel="stylesheet" href="./style.css" />
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-  <link rel="stylesheet" href="./theme.css">
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -403,9 +402,12 @@
                 <option value="principal_desc">Dư nợ giảm dần</option>
                 <option value="principal_asc">Dư nợ tăng dần</option>
                 <option value="monthly_desc">Trả/tháng giảm dần</option>
+                <option value="monthly_asc">Trả/tháng tăng dần</option>
                 <option value="late_fee_desc">Phí phạt giảm dần</option>
                 <option value="dti_desc">DTI giảm dần</option>
                 <option value="due_asc">Hạn trả sớm nhất</option>
+                <option value="due_desc">Hạn trả muộn nhất</option>
+                <option value="dti_asc">DTI tăng dần</option>
               </select>
 
               <label class="switch-inline" title="Bật/tắt bản ghi dữ liệu lỗi CN051/CN052">
@@ -424,10 +426,10 @@
                     <th>Nền tảng</th>
                     <th>Nhóm SP</th>
                     <th data-sort="principal_desc principal_asc" aria-sort="none"><button type="button" class="th-sort">Dư nợ gốc</button></th>
-                    <th data-sort="monthly_desc" aria-sort="none"><button type="button" class="th-sort">Trả/tháng</button></th>
-                    <th data-sort="due_asc" aria-sort="none"><button type="button" class="th-sort">Ngày đến hạn</button></th>
+                    <th data-sort="monthly_desc monthly_asc" aria-sort="none"><button type="button" class="th-sort">Trả/tháng</button></th>
+                    <th data-sort="due_asc due_desc" aria-sort="none"><button type="button" class="th-sort">Ngày đến hạn</button></th>
                     <th>Trạng thái</th>
-                    <th data-sort="dti_desc" aria-sort="none"><button type="button" class="th-sort">Mức rủi ro</button></th>
+                    <th data-sort="dti_desc dti_asc" aria-sort="none"><button type="button" class="th-sort">Mức rủi ro</button></th>
                     <th class="text-right">Thao tác</th>
                   </tr>
                 </thead>
