@@ -213,3 +213,46 @@ window.addEventListener('bnpl:ready', ({ detail: { state } }) => {
     draw('penaltyChart', { type: 'line', data: { labels: rows.map((_, i) => `Kỳ ${i + 1}`), datasets: [{ label: 'Phạt cộng dồn', data, borderColor: '#f87171', backgroundColor: 'rgba(248,113,113,.2)', fill: true, tension: 0.3 }] }, options: options() });
   }).observe(panel, { childList: true });
 });
+
+/* ===== Hướng dẫn sử dụng có màn hình mô phỏng ===== */
+(() => {
+  const root = document.getElementById('guideApp');
+  if (!root) return;
+  const f = (label, value, hl) => `<div class="m-field${hl ? ' hl' : ''}"><small>${label}</small>${value}</div>`;
+  const row = (a, b, c, hl) => `<div class="m-row${hl ? ' hl' : ''}"><span>${a}</span><b>${b}</b><em>${c}</em></div>`;
+  const btn = (t, hl) => `<span class="m-btn${hl ? ' hl' : ''}">${t}</span>`;
+  // [tên bước, trang đích, các thao tác, mẹo, màn hình mô phỏng]
+  const steps = [
+    ['Nhập thu nhập', 'overview', ['Ở đầu trang, chọn chế độ “Cá nhân”.', 'Bấm vào ô “Thu nhập mỗi tháng” và nhập số tiền, ví dụ 10000000.', 'Thanh đo bên cạnh tự tính phần trăm thu nhập đang dành để trả góp.'], 'Thu nhập càng sát thực tế thì cảnh báo càng đúng.',
+      f('Chế độ', 'Cá nhân') + f('Thu nhập mỗi tháng (đ)', '10000000', 1) + '<div class="m-bar"><i style="width:33%"></i></div><p>33% thu nhập dành cho trả góp</p>'],
+    ['Thêm khoản nợ', 'loans', ['Bấm nút “Thêm khoản nợ” ở đầu menu bên trái.', 'Điền tên món đồ, nền tảng BNPL, dư nợ gốc, số tiền trả mỗi tháng, ngày đến hạn và chế độ tính phí phạt.', 'Bấm “Tính rủi ro” để xem trước, rồi bấm “Thêm khoản nợ” để lưu.'], 'Lấy ngày đến hạn và phí phạt đúng theo hợp đồng trên ứng dụng BNPL.',
+      f('Tên món đồ', 'Tai nghe') + f('Nền tảng', 'SPayLater') + f('Dư nợ gốc', '2.700.000 đ') + f('Ngày đến hạn', '10/01/2027') + btn('Thêm khoản nợ', 1)],
+    ['Đọc mức rủi ro', 'overview', ['Đến 30%: an toàn.', 'Trên 30% đến 50%: cảnh báo, nên tạm dừng mua trả góp mới.', 'Trên 50% hoặc có khoản quá hạn: báo động đỏ, cần xử lý ngay.'], 'Phần trăm = tiền trả góp mỗi tháng chia cho thu nhập mỗi tháng.',
+      row('An toàn', '≤ 30%', 'Xanh') + row('Cảnh báo', '30–50%', 'Vàng', 1) + row('Báo động', '> 50%', 'Đỏ')],
+    ['Theo dõi hạn trả', 'alerts', ['Xem bảng trạng thái ở Tổng quan: đỏ là quá hạn, vàng là sắp đến hạn, xanh là ổn.', 'Bấm nút trên bảng để mở đúng danh sách cần xử lý.', 'Mục “Nên trả khoản nào trước” xếp sẵn thứ tự ưu tiên.'], 'Mở trang ít nhất mỗi tuần một lần.',
+      row('Quá hạn', '1 khoản', btn('Xử lý ngay', 1)) + row('1. Tai nghe', '900.000 đ', 'còn 10 ngày') + row('2. Điện thoại', '1.500.000 đ', 'còn 18 ngày')],
+    ['Đánh dấu đã trả', 'loans', ['Vào “Quản lý khoản nợ” và tìm khoản vừa thanh toán.', 'Bấm dấu ✓ ở cột Thao tác để ghi nhận một kỳ.', 'Bấm nhầm? Chọn “Hoàn tác” trong 8 giây.'], 'Dùng bộ lọc và tiêu đề cột để tìm, sắp xếp nhanh.',
+      row('Tai nghe', '900.000 đ', btn('✓', 1)) + row('Điện thoại', '1.500.000 đ', btn('✓')) + '<div class="m-toast">Đã ghi nhận thanh toán · Hoàn tác</div>'],
+    ['Mô phỏng phí phạt', 'simulator', ['Mở “Mô phỏng phí phạt” ở menu.', 'Điền thông tin khoản nợ, chọn “Số kỳ mô phỏng trễ hạn” rồi bấm “Tính toán rủi ro”.', 'Đổi số kỳ để so sánh khi trễ 1, 2 hoặc 3 kỳ.'], 'Thử trước để biết cái giá của việc trả trễ.',
+      f('Khoản nợ', 'Tai nghe · 900.000 đ') + row('Trễ 1 kỳ', 'phí tăng', '▮') + row('Trễ 2 kỳ', 'tăng thêm', '▮▮') + row('Trễ 3 kỳ', 'cao nhất', '▮▮▮', 1)],
+    ['Xuất và sao lưu', 'reports', ['Mở “Báo cáo thống kê”.', 'Bấm “Tải CSV” để xem bằng Excel, “Tải JSON” để sao lưu, “Khôi phục từ JSON” để nạp lại.', 'Ở trang khoản nợ, “Xuất CSV” chỉ xuất đúng những dòng đang lọc.'], 'Sao lưu JSON trước khi đổi máy hoặc xóa lịch sử trình duyệt.',
+      row('Báo cáo', '4 khoản', 'sẵn sàng') + btn('Tải CSV') + btn('Tải JSON', 1)],
+  ];
+  root.innerHTML = `<div class="guide"><ol>${steps.map((s, i) => `<li><button type="button" data-i="${i}"><span>${i + 1}</span>${s[0]}</button></li>`).join('')}</ol><div class="g-text"></div><div class="mock" aria-label="Màn hình mô phỏng"><div class="m-top"><i></i><i></i><i></i><span></span></div><div class="m-body"></div></div></div>`;
+  const q = (s) => root.querySelector(s);
+  let current = 0;
+  const show = (i) => {
+    current = i;
+    const [title, view, actions, tip, screen] = steps[i];
+    root.querySelectorAll('[data-i]').forEach((b) => b.setAttribute('aria-current', String(Number(b.dataset.i) === i)));
+    q('.g-text').innerHTML = `<h3>Bước ${i + 1}: ${title}</h3><ul>${actions.map((a) => `<li>${a}</li>`).join('')}</ul><p class="g-tip">Mẹo: ${tip}</p><a class="btn btn-outline" href="#${view}">Làm thử ngay</a> <button type="button" class="btn btn-outline" data-next>Bước tiếp theo</button>`;
+    q('.m-top span').textContent = title;
+    q('.m-body').innerHTML = screen;
+  };
+  root.addEventListener('click', (e) => {
+    const step = e.target.closest('[data-i]');
+    if (step) show(Number(step.dataset.i));
+    if (e.target.closest('[data-next]')) show((current + 1) % steps.length);
+  });
+  show(0);
+})();
