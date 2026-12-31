@@ -139,3 +139,30 @@ body,button,input,select,textarea,.code-cell{font-family:'Be Vietnam Pro',system
 
 /* Lần cập nhật ngầm sau khi Python trả kết quả: không chạy lại hiệu ứng */
 body.quiet :is(.view-section,.view-section *,.popover-body *):not(.alert-marker){animation:none!important}
+
+/* ===== Giao diện gọn: bỏ chú thích thừa ===== */
+#view-overview :is(.hero-eyebrow,.hero-heading,.hero-sub,.kpi-foot,.help-tip),
+.card-header p:not([id]){display:none}
+#view-overview .hero-actions{margin-left:auto}
+/* Bảng ưu tiên: bỏ cột DTI (đã có ở thanh trên) để không bị cắt chữ */
+#view-overview .data-table tr>:nth-child(4){display:none}
+#view-overview .data-table :is(th,td){padding-left:8px;padding-right:8px}
+/* Bảng khoản nợ: nút thao tác luôn nhìn thấy */
+#loansTable :is(th,td){padding-left:10px;padding-right:10px}
+#loansTable td.num{white-space:nowrap}
+#loansTable tr>:last-child{position:sticky;right:0;background:#141a34;box-shadow:-8px 0 12px rgba(5,8,20,.35)}
+@media (max-width:1500px){#loansTable tr>:nth-child(4){display:none}}
+/* Điện thoại: 4 ô số liệu xếp 2 cột */
+@media (max-width:600px){
+  #view-overview .kpi-grid{grid-template-columns:1fr 1fr;gap:10px}
+  #view-overview .kpi-card{padding:14px}
+  #view-overview .kpi-value{font-size:20px}
+}
+/* Cho nhãn rủi ro xuống dòng và thu hẹp khoảng cách để đủ chỗ */
+#loansTable td:nth-child(9) *{white-space:normal}
+#loansTable td:nth-child(9){min-width:118px}
+@media (max-width:1500px){
+  #loansTable :is(th,td){padding-left:6px;padding-right:6px}
+  #loansTable .row-actions{gap:2px}
+  #loansTable .row-btn{width:28px;height:28px}
+}
