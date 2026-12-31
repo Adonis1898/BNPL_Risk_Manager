@@ -390,6 +390,7 @@
                 <option value="invalid">Dữ liệu lỗi</option>
               </select>
 
+              <select id="dueFilter" aria-label="Lọc theo ngày đến hạn"><option value="all">Mọi ngày đến hạn</option><option value="7">Đến hạn trong 7 ngày</option><option value="30">Đến hạn trong 30 ngày</option></select>
               <select id="riskFilter" aria-label="Lọc theo mức độ rủi ro">
                 <option value="all">Tất cả mức rủi ro</option>
                 <option value="red">Quá hạn / Báo động đỏ</option>
@@ -422,11 +423,11 @@
                     <th>Tên món đồ</th>
                     <th>Nền tảng</th>
                     <th>Nhóm SP</th>
-                    <th>Dư nợ gốc</th>
-                    <th>Trả/tháng</th>
-                    <th>Ngày đến hạn</th>
+                    <th data-sort="principal_desc principal_asc" aria-sort="none"><button type="button" class="th-sort">Dư nợ gốc</button></th>
+                    <th data-sort="monthly_desc" aria-sort="none"><button type="button" class="th-sort">Trả/tháng</button></th>
+                    <th data-sort="due_asc" aria-sort="none"><button type="button" class="th-sort">Ngày đến hạn</button></th>
                     <th>Trạng thái</th>
-                    <th>Mức rủi ro</th>
+                    <th data-sort="dti_desc" aria-sort="none"><button type="button" class="th-sort">Mức rủi ro</button></th>
                     <th class="text-right">Thao tác</th>
                   </tr>
                 </thead>
