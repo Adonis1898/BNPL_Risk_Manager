@@ -257,3 +257,80 @@ window.addEventListener('bnpl:ready', ({ detail: { state } }) => {
   });
   show(0);
 })();
+
+/* ===== Danh sách chọn bo góc, mượt, có logo nền tảng (màn cảm ứng vẫn dùng bộ chọn của máy) ===== */
+(() => {
+  let menu = null;
+  let owner = null;
+  const close = (refocus) => {
+    if (!menu) return;
+    const old = menu;
+    const select = owner;
+    menu = owner = null;
+    select.removeAttribute('aria-expanded');
+    old.classList.add('out');
+    setTimeout(() => old.remove(), 160);
+    if (refocus) select.focus();
+  };
+  const open = (select) => {
+    close();
+    owner = select;
+    select.setAttribute('aria-expanded', 'true');
+    select.focus();
+    menu = document.createElement('div');
+    menu.className = 'dd-menu';
+    menu.setAttribute('role', 'listbox');
+    [...select.options].forEach((opt, i) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.disabled = opt.disabled;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(i === select.selectedIndex));
+      item.textContent = opt.textContent;
+      item.insertAdjacentHTML('afterbegin', window.bnplPlatformLogo?.(opt.textContent) || '');
+      item.addEventListener('click', () => {
+        const changed = select.selectedIndex !== i;
+        select.selectedIndex = i;
+        close(true);
+        if (changed) ['input', 'change'].forEach((type) => select.dispatchEvent(new Event(type, { bubbles: true })));
+      });
+      menu.appendChild(item);
+    });
+    menu.addEventListener('click', (e) => e.stopPropagation());
+    (select.closest('.modal-overlay') || document.body).appendChild(menu);
+    const r = select.getBoundingClientRect();
+    const below = innerHeight - r.bottom - 12;
+    const up = below < Math.min(menu.scrollHeight, 220) && r.top > below;
+    menu.style.minWidth = `${r.width}px`;
+    menu.style.maxHeight = `${Math.min(320, up ? r.top - 12 : below)}px`;
+    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
+    if (up) { menu.style.bottom = `${innerHeight - r.top + 6}px`; menu.classList.add('up'); }
+    else menu.style.top = `${r.bottom + 6}px`;
+    menu.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+  };
+
+  document.addEventListener('mousedown', (e) => {
+    const select = e.target.closest('select');
+    if (select && !select.disabled && !select.multiple && matchMedia('(pointer: fine)').matches) {
+      e.preventDefault();
+      if (owner === select) close(); else open(select);
+    } else if (menu && !menu.contains(e.target)) close();
+  }, true);
+
+  window.addEventListener('keydown', (e) => {
+    if (!menu) {
+      if (e.target.matches?.('select') && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); open(e.target); }
+      return;
+    }
+    if (e.key === 'Tab') { close(true); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    const items = [...menu.querySelectorAll('button:not(:disabled)')];
+    const at = items.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); items[(to + items.length) % items.length]?.focus(); }
+  }, true);
+
+  window.addEventListener('scroll', (e) => { if (menu && !menu.contains(e.target)) close(); }, true);
+  window.addEventListener('resize', () => close());
+  window.addEventListener('hashchange', () => close());
+})();
