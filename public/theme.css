@@ -90,3 +90,43 @@ th[aria-sort=descending] .th-sort::after{content:"↓";opacity:1;color:#22d3ee}
 }
 @keyframes fadeIn{from{opacity:0}}
 @media print{#undoBar,#dueBanner{display:none}}
+
+/* ===== Đồng bộ toàn trang: chữ, ô nhập, nút, thẻ, hiệu ứng ===== */
+:root{--r-card:18px;--r-ctl:12px;--h-ctl:44px;--ease:cubic-bezier(.2,.8,.2,1);--surface:rgba(18,23,46,.88);--line:#2a3460}
+
+/* Chữ */
+body,button,input,select,textarea,.code-cell{font-family:'Be Vietnam Pro',system-ui,sans-serif}
+.num,.kpi-value,.alert-amount,.pay-money,.meta-chip strong,.code-cell{font-variant-numeric:tabular-nums}
+.card-header h3,.extra-card h3,.info-title{font-size:16px;font-weight:700;letter-spacing:-.01em;color:#fff}
+
+/* Thẻ và ô: cùng nền, viền, bo góc */
+.card,.kpi-card:not(.kpi-featured),.platform-card,.info-card,.meta-chip,.mini-status-card{background-color:var(--surface);border:1px solid var(--line)}
+.card,.kpi-card,.platform-card,.info-card,.info-hero,.modal-overlay>*{border-radius:var(--r-card)}
+.meta-chip,.alert-item,.mini-status-card,.popover-panel,#payOrder li,#dueBanner,#undoBar,.toast{border-radius:14px}
+.extra-card h3{margin-top:0}
+
+/* Ô nhập và nút: cùng chiều cao, bo góc, viền sáng khi chọn */
+.app-shell :is(input:not([type=checkbox]):not([type=search]),select),.modal-overlay :is(input:not([type=checkbox]),select),.dti-bar .dti-controls :is(input,select){min-height:var(--h-ctl);height:var(--h-ctl);border-radius:var(--r-ctl);border:1px solid var(--line);background-color:#10162e;color:#eef0ff;font-size:14px;font-weight:500;box-shadow:none;transition:border-color .2s,box-shadow .2s}
+.app-shell :is(input:not([type=checkbox]),select):hover,.modal-overlay :is(input,select):hover{border-color:#5565c9}
+.app-shell :is(input:not([type=checkbox]),select):focus-visible,.modal-overlay :is(input,select):focus-visible{border-color:#22d3ee;box-shadow:0 0 0 4px rgba(34,211,238,.2);outline:none}
+.btn,.info-btn{min-height:var(--h-ctl);border-radius:var(--r-ctl);font-weight:600}
+.row-btn,.icon-btn,.seg-btn,.tab-btn,.page-btn,.nav-item{border-radius:10px;transition:background-color .2s,color .2s,border-color .2s,translate .2s var(--ease),scale .15s}
+.row-btn:hover,.icon-btn:hover,.page-btn:not(:disabled):hover{translate:0 -2px}
+:is(.row-btn,.icon-btn,.seg-btn,.tab-btn,.page-btn,.info-btn):active{scale:.95}
+:is(button,a):focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+
+/* Hiệu ứng rê chuột thống nhất */
+.card,.kpi-card,.platform-card,.info-card{transition:border-color .25s var(--ease),box-shadow .25s var(--ease),translate .5s var(--ease),opacity .5s}
+.card:hover,.kpi-card:hover,.platform-card:hover,.info-card:hover{border-color:#6674d9;box-shadow:0 16px 40px rgba(99,102,241,.25)}
+.info-card:hover{translate:0 -3px}
+.alert-item{transition:translate .2s var(--ease),border-color .2s}
+.alert-item:hover{translate:4px 0}
+.data-table th{font-size:12px;font-weight:700}
+@media (prefers-reduced-motion:no-preference){
+  .info-card,.meta-chip{animation:viewIn .4s var(--ease) backwards}
+  :is(.info-card,.meta-chip):nth-child(2){animation-delay:.06s}
+  :is(.info-card,.meta-chip):nth-child(n+3){animation-delay:.12s}
+  .prog-fill{animation:grow .8s var(--ease)}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+@keyframes grow{from{width:0}}

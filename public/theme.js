@@ -14,3 +14,9 @@
     if (max > 200) bar.style.transform = `scaleX(${el.scrollTop / max})`;
   }, true);
 })();
+
+// Chữ trong biểu đồ dùng cùng phông với trang
+if (window.Chart) {
+  window.Chart.defaults.font.family = "'Be Vietnam Pro', system-ui, sans-serif";
+  document.fonts?.ready.then(() => Object.values(window.Chart.instances).forEach((c) => c.update('none')));
+}
