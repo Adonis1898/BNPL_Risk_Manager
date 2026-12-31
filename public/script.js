@@ -581,9 +581,17 @@
   }
 
   /* ---------- RENDER HELPERS ---------- */
+  // Logo nền tảng: thay file trong public/logos/ để đổi ảnh
+  const PLATFORM_LOGOS = ['spaylater', 'kredivo', 'momo', 'fundiin'];
+  function platformLogo(name) {
+    const key = String(name || '').trim().toLowerCase();
+    return PLATFORM_LOGOS.includes(key) ? `<img class="pf-logo" src="/logos/${key}.png" alt="" width="20" height="20">` : '';
+  }
+  window.bnplPlatformLogo = platformLogo;
+
   function renderPlatformPill(platform) {
     const color = PLATFORM_COLORS[platform] || PLATFORM_COLORS.Khác;
-    return `<span class="plat-pill"><span class="dot" style="background:${color}"></span>${escapeHtml(platform)}</span>`;
+    return `<span class="plat-pill">${platformLogo(platform) || `<span class="dot" style="background:${color}"></span>`}${escapeHtml(platform)}</span>`;
   }
 
   function renderStatusBadge(level, text) {
@@ -711,7 +719,7 @@
         return `
           <div class="prog-row">
             <div class="prog-meta">
-              <span class="prog-name"><span class="prog-dot" style="background:${PLATFORM_COLORS[name] || '#5b4fc4'}"></span>${escapeHtml(name)}</span>
+              <span class="prog-name">${platformLogo(name) || `<span class="prog-dot" style="background:${PLATFORM_COLORS[name] || '#5b4fc4'}"></span>`}${escapeHtml(name)}</span>
               <span class="prog-val">${state.chartMetric === 'count' ? val + ' khoản' : fmtVnd(val)}</span>
             </div>
             <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${PLATFORM_COLORS[name] || '#5b4fc4'}"></div></div>
@@ -764,7 +772,7 @@
       return `
         <div class="prog-row">
           <div class="prog-meta">
-            <span class="prog-name"><span class="prog-dot" style="background:${color}"></span>${escapeHtml(name)}</span>
+            <span class="prog-name">${platformLogo(name) || `<span class="prog-dot" style="background:${color}"></span>`}${escapeHtml(name)}</span>
             <span class="prog-val">${fmtVnd(v.principal)} <span style="color:#949abd;font-weight:500">(${pct.toFixed(1)}%)</span></span>
           </div>
           <div class="prog-track"><div class="prog-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
@@ -959,7 +967,7 @@
       return `
         <button class="platform-card" type="button" data-filter-platform="${escapeHtml(name)}">
           <div class="platform-card-head">
-            <span class="platform-card-icon" style="background:${color}">${escapeHtml(name[0])}</span>
+            ${platformLogo(name) || `<span class="platform-card-icon" style="background:${color}">${escapeHtml(name[0])}</span>`}
             <span class="badge neutral no-dot">${share}% tỷ trọng</span>
           </div>
           <div style="font-size:13px;font-weight:700;color:#c3c7e0;margin-bottom:4px">${escapeHtml(name)}</div>

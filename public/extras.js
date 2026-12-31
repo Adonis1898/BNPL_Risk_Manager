@@ -189,6 +189,7 @@ window.addEventListener('bnpl:ready', ({ detail: { state } }) => {
       const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
       const info = el('div', 'pay-info', '');
       info.append(el('b', '', l.item_name), el('small', '', `${l.platform} • hạn ${String(l.due_date).split('-').reverse().join('/')}`));
+      info.lastChild.insertAdjacentHTML('afterbegin', window.bnplPlatformLogo?.(l.platform) || '');
       const money = el('div', 'pay-money', '');
       money.append(el('b', '', vnd(l.monthly_payment)),
         el('span', 'pay-chip', level === 'late' ? 'Quá hạn' : days === 0 ? 'Hôm nay' : Number.isFinite(days) ? `Còn ${days} ngày` : 'Chưa rõ hạn'));

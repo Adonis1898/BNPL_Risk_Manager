@@ -263,3 +263,29 @@ body.quiet :is(.view-section,.view-section *,.popover-body *):not(.alert-marker)
 @keyframes dbRing2{from{opacity:1;scale:1}to{opacity:0;scale:1.08}}
 @media (max-width:1200px){.guide{grid-template-columns:200px minmax(0,1fr)}.mock{grid-column:2}}
 @media (max-width:700px){.guide{grid-template-columns:1fr}.mock{grid-column:auto}}
+
+/* Logo nền tảng */
+.pf-logo{width:20px;height:20px;border-radius:6px;object-fit:contain;vertical-align:middle;margin-right:6px;flex:none}
+.platform-card-head .pf-logo{width:42px;height:42px;border-radius:12px;margin:0}
+
+/* Đội ngũ dạng cây */
+.team img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid #818cf8}
+.tree-lead,.tree li>div{display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 10px;border-radius:var(--r-card);border:1px solid var(--line);background:var(--surface);transition:translate .4s var(--ease),border-color .4s,box-shadow .4s}
+.tree-lead:hover,.tree li>div:hover{translate:0 -4px;border-color:#818cf8;box-shadow:0 14px 32px rgba(99,102,241,.3)}
+.tree-lead{position:relative;width:min(280px,100%);margin:0 auto 56px;border-color:#22d3ee;background:linear-gradient(135deg,rgba(34,211,238,.22),rgba(139,92,246,.3)),var(--surface)}
+.tree-lead img{width:120px;height:120px;border-color:#22d3ee}
+.tree-lead::after{content:"";position:absolute;top:100%;left:50%;height:28px;border-left:2px solid #6674d9}
+.team .tree{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+.team .tree li{position:relative;display:block;padding:0 7px;border:0;background:none;box-shadow:none;translate:none}
+.tree li>div{height:100%}
+.tree li::before{content:"";position:absolute;top:-28px;left:0;right:0;border-top:2px solid #6674d9}
+.tree li:first-child::before{left:50%}
+.tree li:last-child::before{right:50%}
+.tree li::after{content:"";position:absolute;top:-28px;left:50%;height:28px;border-left:2px solid #6674d9}
+@media (max-width:900px){
+  .team .tree{grid-template-columns:1fr;gap:14px;padding-left:22px;border-left:2px solid #6674d9}
+  .tree-lead{margin-bottom:28px}
+  .tree-lead::after{display:none}
+  .tree li::before,.team .tree li:first-child::before,.team .tree li:last-child::before{top:50%;left:-22px;right:auto;width:29px}
+  .tree li::after{display:none}
+}
