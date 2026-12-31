@@ -82,6 +82,7 @@
   async function analyzeWithPython() {
     const seq = ++analyzeSeq;
     state.py = null;
+    const readyAt = performance.now() + 1300;
     let result = null;
     try {
       const loans = state.loans.filter((l) => l._isValid && !isPaid(l)).map((l) => ({
@@ -94,6 +95,7 @@
       });
       if (res.ok) result = await res.json();
     } catch { /* dự phòng */ }
+    await new Promise((done) => setTimeout(done, Math.max(0, readyAt - performance.now())));
     if (seq !== analyzeSeq) return;
     state.py = result;
     $('engineInfo').textContent = result ? 'Thuật toán: Python (Flask)' : 'Thuật toán: JavaScript dự phòng';
@@ -1812,15 +1814,22 @@
     });
   }
 
-  // Đổi chế độ: mờ chéo từ màn hình cũ sang màn hình mới đã vẽ xong
-  function switchMode() {
-    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return loadData(false);
-    return document.startViewTransition(async () => {
-      await loadData(false);
-      await new Promise((done) => setTimeout(done, 200)); // chờ danh sách và biểu đồ dự báo vẽ xong
-      document.body.classList.add('quiet');
-      Object.values(window.Chart?.instances || {}).forEach((c) => { c.stop(); c.update('none'); });
-    });
+  // Đổi chế độ: khung chờ ngắn, rồi các khối trượt lên lần lượt như khi mở trang
+  let modeSeq = 0;
+  let enterTimer;
+  async function switchMode() {
+    const seq = ++modeSeq;
+    clearTimeout(enterTimer);
+    document.body.classList.remove('entering', 'quiet');
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.querySelectorAll('.view-section').forEach((sec) => { sec.hidden = true; });
+      $('loadingSkeleton').hidden = false;
+      await new Promise((done) => setTimeout(done, 350));
+    }
+    if (seq !== modeSeq) return;
+    document.body.classList.add('entering');
+    await loadData(false);
+    enterTimer = setTimeout(() => document.body.classList.remove('entering'), 1200);
   }
 
   document.addEventListener('DOMContentLoaded', () => {

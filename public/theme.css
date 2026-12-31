@@ -167,5 +167,11 @@ body.quiet :is(.view-section,.view-section *,.popover-body *):not(.alert-marker)
   #loansTable .row-btn{width:28px;height:28px}
 }
 
-/* Chuyển chế độ */
-::view-transition-old(root),::view-transition-new(root){animation-duration:.4s;animation-timing-function:var(--ease)}
+/* Đổi chế độ: các khối trượt lên lần lượt */
+@media (prefers-reduced-motion:no-preference){
+  body.entering .view-section.active>:not(#dueBanner){animation:enterUp .6s var(--ease) backwards}
+  body.entering .view-section.active>:nth-child(3){animation-delay:.09s}
+  body.entering .view-section.active>:nth-child(4){animation-delay:.18s}
+  body.entering .view-section.active>:nth-child(n+5){animation-delay:.27s}
+}
+@keyframes enterUp{from{opacity:0;translate:0 26px}}
