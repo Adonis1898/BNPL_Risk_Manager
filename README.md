@@ -6,7 +6,7 @@
 
 **Biết mình đang nợ bao nhiêu trước khi mua thêm.**
 
-### 🌐 [Xem demo trực tiếp →](https://bnpl-risk-manager.vercel.app/)
+### [Xem demo trực tiếp →](https://bnpl-risk-manager.vercel.app/)
 
 Hệ thống quản lý và cảnh báo rủi ro “Mua trước trả sau” (BNPL)<br>
 Đồ án môn Cấu trúc dữ liệu & Giải thuật
@@ -17,7 +17,7 @@ Hệ thống quản lý và cảnh báo rủi ro “Mua trước trả sau” (B
 ![Chart.js](https://img.shields.io/badge/Chart.js-4.4.7-FF6384?logo=chartdotjs&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 
-[Tính năng](#-tính-năng) • [Thuật toán](#-cấu-trúc-dữ-liệu--giải-thuật) • [Cài đặt](#-cài-đặt--chạy) • [API](#-api) • [Nhóm](#-nhóm-thực-hiện)
+[Tính năng](#tính-năng) • [Thuật toán](#cấu-trúc-dữ-liệu--giải-thuật) • [Cài đặt](#cài-đặt--chạy) • [API](#api) • [Nhóm](#nhóm-thực-hiện)
 
 </div>
 
@@ -26,23 +26,23 @@ Hệ thống quản lý và cảnh báo rủi ro “Mua trước trả sau” (B
 
 ---
 
-## 🎯 Bài toán
+## Bài toán
 
 Một người có thể cùng lúc trả góp trên nhiều ví và sàn, nên khó biết tổng số tiền phải trả mỗi tháng. BNPL Risk Manager gom các khoản từ **SPayLater, Kredivo, MoMo, Fundiin** vào một chỗ, nhắc kỳ đến hạn và cảnh báo khi tiền trả góp chiếm quá nhiều thu nhập.
 
-## ✨ Tính năng
+## Tính năng
 
-| | Tính năng | Mô tả |
-|---|---|---|
-| 📊 | **Tổng quan** | Dư nợ, số khoản quá hạn, biểu đồ phân bổ theo nền tảng |
-| 🗂️ | **Quản lý khoản nợ** | Thêm, sửa, xóa, tìm kiếm, lọc, sắp xếp, đánh dấu đã trả từng kỳ |
-| ⏰ | **Nhắc nợ** | Ưu tiên khoản quá hạn và sắp đến hạn |
-| 🚦 | **Phân tích rủi ro** | Đánh giá theo tỷ lệ trả nợ trên thu nhập (DTI) |
-| 🧮 | **Mô phỏng phí phạt** | Phạt đơn hoặc lũy kế, API hỗ trợ 1–36 kỳ |
-| 📤 | **Báo cáo** | Xuất CSV, JSON, in / xuất PDF |
-| 🔌 | **Chế độ dự phòng** | Không kết nối được API thì tính ngay trên trình duyệt với `sample_data.json` |
+| Tính năng | Mô tả |
+|---|---|
+| **Tổng quan** | Dư nợ, số khoản quá hạn, biểu đồ phân bổ theo nền tảng |
+| **Quản lý khoản nợ** | Thêm, sửa, xóa, tìm kiếm, lọc, sắp xếp, đánh dấu đã trả từng kỳ |
+| **Nhắc nợ** | Ưu tiên khoản quá hạn và sắp đến hạn |
+| **Phân tích rủi ro** | Đánh giá theo tỷ lệ trả nợ trên thu nhập (DTI) |
+| **Mô phỏng phí phạt** | Phạt đơn hoặc lũy kế, API hỗ trợ 1–36 kỳ |
+| **Báo cáo** | Xuất CSV, JSON, in / xuất PDF |
+| **Chế độ dự phòng** | Không kết nối được API thì tính ngay trên trình duyệt với `sample_data.json` |
 
-## 🚦 Mức độ rủi ro
+## Mức độ rủi ro
 
 `DTI = tổng tiền trả góp mỗi tháng / thu nhập mỗi tháng`
 
@@ -50,14 +50,14 @@ Xét theo thứ tự ưu tiên từ trên xuống:
 
 | Mức | Điều kiện |
 |---|---|
-| ⚪ **Dữ liệu không hợp lệ** | Thiếu hoặc sai dữ liệu, thu nhập ≤ 0 |
-| 🔴 **Báo động đỏ** | Có khoản quá hạn, hoặc DTI > 50% |
-| 🟠 **Cảnh báo** | 30% < DTI ≤ 50% |
-| 🟢 **An toàn** | DTI ≤ 30% và không quá hạn |
+| **Dữ liệu không hợp lệ** | Thiếu hoặc sai dữ liệu, thu nhập ≤ 0 |
+| **Báo động đỏ** | Có khoản quá hạn, hoặc DTI > 50% |
+| **Cảnh báo** | 30% < DTI ≤ 50% |
+| **An toàn** | DTI ≤ 30% và không quá hạn |
 
 Các khoản cùng `customer_id` được cộng gộp để tính DTI đa nền tảng.
 
-## 🧠 Cấu trúc dữ liệu & Giải thuật
+## Cấu trúc dữ liệu & Giải thuật
 
 | Kỹ thuật | Ứng dụng | Độ phức tạp | File |
 |---|---|---|---|
@@ -69,7 +69,7 @@ Các khoản cùng `customer_id` được cộng gộp để tính DTI đa nền
 
 Lớp `DebtReminder` dùng khóa heap `(nhóm quá hạn, ngày đến hạn, -số tiền, thứ tự thêm, id)`: khoản quá hạn lên trước; cùng ngày thì khoản lớn hơn được ưu tiên.
 
-## 🧮 Công thức phí phạt
+## Công thức phí phạt
 
 **Ước tính trễ 1 kỳ:**
 
@@ -86,19 +86,11 @@ phí = late_fee_fixed + monthly_payment × late_fee_rate
 
 Ví dụ `P = 1.000.000đ`, `r = 5%`, `F = 0`, trễ 3 kỳ: phạt đơn tổng **300.000đ**, phạt lũy kế tổng **310.125đ**.
 
-## 🏗️ Kiến trúc
+## Kiến trúc
 
-```mermaid
-flowchart LR
-    U[Người dùng] --> FE[Giao diện<br>HTML / CSS / JS]
-    FE <--> LS[(localStorage)]
-    FE -->|/api/*| API[Flask API<br>index.py]
-    API --> H[debt_reminder.py]
-    API --> S[analytics_sort.py]
-    API --> R[risk_simulator.py]
-    API --> D[(sample_data.json)]
-    FE -.->|dự phòng| D
-```
+<div align="center">
+<img src="docs/architecture.png" alt="Sơ đồ kiến trúc: giao diện gọi Flask API, API dùng ba module thuật toán; có chế độ dự phòng" width="100%">
+</div>
 
 ```text
 BNPL_Risk_Manager/
@@ -114,7 +106,7 @@ BNPL_Risk_Manager/
 └── vercel.json
 ```
 
-## 🚀 Cài đặt & chạy
+## Cài đặt & chạy
 
 ```bash
 git clone https://github.com/Adonis1898/BNPL_Risk_Manager.git
@@ -145,7 +137,7 @@ flask --app api/index.py run
 
 **Triển khai:** import repo vào [Vercel](https://vercel.com/new); `vercel.json` đã cấu hình sẵn định tuyến.
 
-## 🔌 API
+## API
 
 | Phương thức | Đường dẫn | Chức năng |
 |---|---|---|
@@ -163,7 +155,7 @@ curl -X POST http://127.0.0.1:5000/api/simulate \
   -d '{"monthly_payment": 1000000, "late_fee_rate": 0.05, "periods": 3, "monthly_income": 10000000}'
 ```
 
-## 📦 Cấu trúc một khoản nợ
+## Cấu trúc một khoản nợ
 
 ```json
 {
@@ -184,17 +176,17 @@ curl -X POST http://127.0.0.1:5000/api/simulate \
 }
 ```
 
-## 🧪 Kiểm thử
+## Kiểm thử
 
 ```bash
 python -m unittest discover -s tests
 ```
 
-## 🔒 Dữ liệu người dùng
+## Dữ liệu người dùng
 
 Dữ liệu thêm, sửa, xóa được lưu trong `localStorage` của trình duyệt. Xóa dữ liệu trình duyệt sẽ mất các thay đổi, hãy sao lưu file JSON thường xuyên.
 
-## 👥 Nhóm thực hiện
+## Nhóm thực hiện
 
 <div align="center">
 
