@@ -99,6 +99,7 @@ BNPL_Risk_Manager/
 │   ├── analytics_sort.py     # Dictionary + Merge Sort
 │   ├── debt_reminder.py      # Min-Heap nhắc nợ
 │   └── risk_simulator.py     # DTI và mô phỏng phạt
+├── docs/                     # Cấu trúc thuật toán
 ├── public/                   # Giao diện, logo, ảnh nhóm
 ├── tests/                    # Unit test
 ├── sample_data.json          # 52 bản ghi mẫu (50 hợp lệ, 2 lỗi)
