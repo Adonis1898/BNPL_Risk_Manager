@@ -6,7 +6,7 @@
 
 **Biết mình đang nợ bao nhiêu trước khi mua thêm.**
 
-### [Xem demo trực tiếp →](https://bnpl-risk-manager.vercel.app/)
+### [Xem dự án trực tiếp →](https://bnpl-risk-manager.vercel.app/)
 
 Hệ thống quản lý và cảnh báo rủi ro “Mua trước trả sau” (BNPL)<br>
 Dự án môn Cấu trúc dữ liệu tài chính và giải thuật
