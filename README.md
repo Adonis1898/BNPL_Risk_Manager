@@ -9,7 +9,7 @@
 ### [Xem demo trực tiếp →](https://bnpl-risk-manager.vercel.app/)
 
 Hệ thống quản lý và cảnh báo rủi ro “Mua trước trả sau” (BNPL)<br>
-Đồ án môn Cấu trúc dữ liệu & Giải thuật
+Dự án môn Cấu trúc dữ liệu tài chính và giải thuật
 
 ![Python](https://img.shields.io/badge/Python-3.8+-3776AB?logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-3.0.0-000000?logo=flask&logoColor=white)
